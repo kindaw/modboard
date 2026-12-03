@@ -23,6 +23,7 @@
 .mb-badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;line-height:18px;font-weight:500;padding:0 8px;border-radius:6px;white-space:nowrap;color:var(--c,var(--mb-muted));background:color-mix(in srgb,var(--c,#888) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c,#888) 28%,transparent)}
 .mb-b-ok{--c:var(--mb-ok-t)}.mb-b-info{--c:var(--mb-info-t)}.mb-b-bad{--c:var(--mb-bad-t)}.mb-b-warn{--c:var(--mb-warn-t)}.mb-b-hand{--c:var(--mb-hand-t)}.mb-b-gray{--c:var(--mb-muted)}.mb-b-primary{--c:var(--mb-primary)}
 .mb-tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--mb-line)}
+    .mb-row .fi-btn{white-space:nowrap;flex-shrink:0}
 .mb-tab{appearance:none;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:10px 14px;font:inherit;font-weight:500;color:var(--mb-muted);cursor:pointer;display:inline-flex;gap:8px;align-items:center;min-height:44px}
 .mb-tab[aria-selected=true]{color:var(--mb-primary);border-bottom-color:var(--mb-primary)}
 .mb-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
