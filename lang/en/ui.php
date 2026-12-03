@@ -335,7 +335,9 @@ return [
         'prism_unix' => 'Linux and macOS',
         'atl' => 'ATLauncher and others',
         'atl_badge' => 'Run to sync',
-        'atl_text' => 'Download packwiz-installer-bootstrap.jar and put it in the instance folder. Then run this in that folder after each update:',
+        'atl_text' => 'In ATLauncher: open the instance, Settings, Java/Minecraft, Launch hooks, Pre-launch command, and paste the command for your system. It downloads packwiz-installer-bootstrap.jar into the instance folder by itself the first time, then syncs the mods on every launch.',
+        'atl_win' => 'Windows',
+        'atl_unix' => 'Linux and macOS',
         'zip' => 'Download mods as .zip',
     ],
 

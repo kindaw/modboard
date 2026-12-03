@@ -120,6 +120,7 @@ trait HasGithub
 
         return [
             'ghPackUrl' => $url,
+            'ghAtlUnix' => $url ? \Kindaw\Modboard\Filament\Support\PackLinks::atLauncherCommandUnix($url) : null,
             'ghPrismUnix' => $url ? \Kindaw\Modboard\Filament\Support\PackLinks::prismCommandUnix($url) : null,
             'ghPrism' => $url ? \Kindaw\Modboard\Filament\Support\PackLinks::prismCommand($url) : null,
             'ghAtl' => $url ? \Kindaw\Modboard\Filament\Support\PackLinks::atLauncherCommand($url) : null,

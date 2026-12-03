@@ -28,6 +28,7 @@ trait HasPackLink
             'packUrl' => $url,
             'zipUrl' => PackLinks::zipUrl($token),
             'prism' => PackLinks::prismCommand($url),
+            'atlUnix' => PackLinks::atLauncherCommandUnix($url),
             'prismUnix' => PackLinks::prismCommandUnix($url),
             'atl' => PackLinks::atLauncherCommand($url),
         ];

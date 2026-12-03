@@ -49,9 +49,17 @@
             <span class="mb-badge mb-b-gray">{{ __('modboard::ui.players.atl_badge') }}</span>
         </div>
         <p class="mb-muted">{{ __('modboard::ui.players.atl_text') }}</p>
+        <p class="mb-sub">{{ __('modboard::ui.players.atl_win') }}</p>
         <div class="mb-row" style="flex-wrap:nowrap">
             <pre class="mb-pre mb-grow" tabindex="0" x-ref="src">{{ $atl }}</pre>
             <x-filament::button color="gray" icon="tabler-copy" x-on:click="copy($refs.src)">
+                <span x-text="copied ? @js(__('modboard::ui.copied')) : @js(__('modboard::ui.copy'))"></span>
+            </x-filament::button>
+        </div>
+        <p class="mb-sub">{{ __('modboard::ui.players.atl_unix') }}</p>
+        <div class="mb-row" style="flex-wrap:nowrap">
+            <pre class="mb-pre mb-grow" tabindex="0" x-ref="src2">{{ $atlUnix }}</pre>
+            <x-filament::button color="gray" icon="tabler-copy" x-on:click="copy($refs.src2)">
                 <span x-text="copied ? @js(__('modboard::ui.copied')) : @js(__('modboard::ui.copy'))"></span>
             </x-filament::button>
         </div>

@@ -65,28 +65,43 @@ class PackLinks
 
     public const BOOTSTRAP_URL = 'https://github.com/packwiz/packwiz-installer-bootstrap/releases/latest/download/packwiz-installer-bootstrap.jar';
 
+    /** The download-if-missing + run line. $java is the java to run; $args go between the jar and the pack URL. */
+    private static function win(string $java, string $args, string $url): string
+    {
+        $jar = self::BOOTSTRAP;
+
+        return 'powershell -NoProfile -Command "if(!(Test-Path '.$jar.')){iwr -UseBasicParsing -OutFile '.$jar.' '.self::BOOTSTRAP_URL.'}; & '.$java.' -jar '.$jar.' '.$args.self::arg($url).'"';
+    }
+
+    private static function unix(string $java, string $args, string $url): string
+    {
+        $jar = self::BOOTSTRAP;
+
+        return 'sh -c "test -f '.$jar.' || curl -fsSL -o '.$jar.' '.self::BOOTSTRAP_URL.'; '.$java.' -jar '.$jar.' '.$args.self::arg($url).'"';
+    }
+
     /**
-     * Prism Launcher pre-launch command (it runs without a shell, so each OS gets its own shell call).
-     * Downloads the bootstrap jar into the instance's .minecraft folder when it is missing, then syncs.
-     * Windows: PowerShell. Only single quotes inside, so Prism's double-quote splitting keeps it as one argument.
+     * Pre-launch commands run without a shell, so each OS gets its own shell call. They download the bootstrap jar
+     * into the instance folder when it is missing, then sync. Prism sets INST_JAVA; ATLauncher does not, it uses plain java.
+     * Only single quotes inside the Windows script, so double-quote splitting keeps it as one argument.
      */
     public static function prismCommand(string $url): string
     {
-        $jar = self::BOOTSTRAP;
-
-        return 'powershell -NoProfile -Command "if(!(Test-Path '.$jar.')){iwr -UseBasicParsing -OutFile '.$jar.' '.self::BOOTSTRAP_URL.'}; & $env:INST_JAVA -jar '.$jar.' '.self::arg($url).'"';
+        return self::win('$env:INST_JAVA', '', $url);
     }
 
-    /** Linux and macOS twin of prismCommand(). */
     public static function prismCommandUnix(string $url): string
     {
-        $jar = self::BOOTSTRAP;
-
-        return 'sh -c "test -f '.$jar.' || curl -fsSL -o '.$jar.' '.self::BOOTSTRAP_URL.'; $INST_JAVA -jar '.$jar.' '.self::arg($url).'"';
+        return self::unix('$INST_JAVA', '', $url);
     }
 
     public static function atLauncherCommand(string $url): string
     {
-        return 'java -jar '.self::BOOTSTRAP.' -g -s client '.self::arg($url);
+        return self::win('java', '-g -s client ', $url);
+    }
+
+    public static function atLauncherCommandUnix(string $url): string
+    {
+        return self::unix('java', '-g -s client ', $url);
     }
 }

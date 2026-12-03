@@ -58,7 +58,7 @@
             <div class="mb-row">
                 <x-filament::button color="gray" tag="a" href="{{ \Kindaw\Modboard\Filament\Support\PackLinks::BOOTSTRAP_PAGE }}" target="_blank" rel="noopener noreferrer" icon="tabler-download">{{ __('modboard::ui.players.download') }}</x-filament::button>
             </div>
-            @foreach ([['url', 'github.pack_url', $ghPackUrl], ['prism', 'players.prism_win', $ghPrism], ['prismu', 'players.prism_unix', $ghPrismUnix], ['atl', 'players.atl', $ghAtl]] as [$id, $label, $value])
+            @foreach ([['url', 'github.pack_url', $ghPackUrl], ['prism', 'players.prism_win', $ghPrism], ['prismu', 'players.prism_unix', $ghPrismUnix], ['atl', 'players.atl_win', $ghAtl], ['atlu', 'players.atl_unix', $ghAtlUnix]] as [$id, $label, $value])
                 <div class="mb-stack" style="gap:4px" x-data="{{ \Kindaw\Modboard\Filament\Support\Clipboard::copyData() }}">
                     <span class="mb-sub">{{ __('modboard::ui.'.$label) }}</span>
                     <div class="mb-row" style="flex-wrap:nowrap">
