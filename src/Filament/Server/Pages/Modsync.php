@@ -23,7 +23,7 @@ class Modsync extends Page
     use HasGithub;
     use HasPackLink;
 
-    protected static string|BackedEnum|null $navigationIcon = 'tabler-brand-github';
+    protected static string|BackedEnum|null $navigationIcon = 'tabler-refresh';
 
     protected static ?string $slug = 'modsync';
 
