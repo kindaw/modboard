@@ -63,10 +63,26 @@ class PackLinks
         return preg_match('~^[A-Za-z0-9:/._?=&%-]+$~', $url) ? $url : escapeshellarg($url);
     }
 
-    /** Prism Launcher pre-launch command. Prism runs it without a shell, so it is one plain command (no &&). */
+    public const BOOTSTRAP_URL = 'https://github.com/packwiz/packwiz-installer-bootstrap/releases/latest/download/packwiz-installer-bootstrap.jar';
+
+    /**
+     * Prism Launcher pre-launch command (it runs without a shell, so each OS gets its own shell call).
+     * Downloads the bootstrap jar into the instance's .minecraft folder when it is missing, then syncs.
+     * Windows: PowerShell. Only single quotes inside, so Prism's double-quote splitting keeps it as one argument.
+     */
     public static function prismCommand(string $url): string
     {
-        return '"$INST_JAVA" -jar '.self::BOOTSTRAP.' '.self::arg($url);
+        $jar = self::BOOTSTRAP;
+
+        return 'powershell -NoProfile -Command "if(!(Test-Path '.$jar.')){iwr -UseBasicParsing -OutFile '.$jar.' '.self::BOOTSTRAP_URL.'}; & $env:INST_JAVA -jar '.$jar.' '.self::arg($url).'"';
+    }
+
+    /** Linux and macOS twin of prismCommand(). */
+    public static function prismCommandUnix(string $url): string
+    {
+        $jar = self::BOOTSTRAP;
+
+        return 'sh -c "test -f '.$jar.' || curl -fsSL -o '.$jar.' '.self::BOOTSTRAP_URL.'; $INST_JAVA -jar '.$jar.' '.self::arg($url).'"';
     }
 
     public static function atLauncherCommand(string $url): string

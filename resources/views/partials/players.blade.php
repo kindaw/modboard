@@ -25,14 +25,18 @@
         </div>
         <ol class="mb-muted" style="margin:0;padding-left:20px">
             <li>{{ __('modboard::ui.players.prism_step1') }}</li>
-            <li>{{ __('modboard::ui.players.prism_step2') }}</li>
         </ol>
-        <div class="mb-row">
-            <x-filament::button color="gray" tag="a" href="{{ \Kindaw\Modboard\Filament\Support\PackLinks::BOOTSTRAP_PAGE }}" target="_blank" rel="noopener noreferrer" icon="tabler-download">{{ __('modboard::ui.players.download') }}</x-filament::button>
-        </div>
+        <p class="mb-sub">{{ __('modboard::ui.players.prism_win') }}</p>
         <div class="mb-row" style="flex-wrap:nowrap">
             <pre class="mb-pre mb-grow" tabindex="0" x-ref="src">{{ $prism }}</pre>
             <x-filament::button color="gray" icon="tabler-copy" x-on:click="copy($refs.src)">
+                <span x-text="copied ? @js(__('modboard::ui.copied')) : @js(__('modboard::ui.copy'))"></span>
+            </x-filament::button>
+        </div>
+        <p class="mb-sub">{{ __('modboard::ui.players.prism_unix') }}</p>
+        <div class="mb-row" style="flex-wrap:nowrap">
+            <pre class="mb-pre mb-grow" tabindex="0" x-ref="src2">{{ $prismUnix }}</pre>
+            <x-filament::button color="gray" icon="tabler-copy" x-on:click="copy($refs.src2)">
                 <span x-text="copied ? @js(__('modboard::ui.copied')) : @js(__('modboard::ui.copy'))"></span>
             </x-filament::button>
         </div>
