@@ -241,6 +241,19 @@
                 <label class="mb-label" for="mb-mod-note">{{ __('modboard::ui.mod.note') }}</label>
                 <textarea id="mb-mod-note" class="mb-input" rows="3" maxlength="1000" wire:model="modNote" @disabled(! $perm['manage'])></textarea>
             </div>
+            @if ($openMod->src === 'local')
+                <div>
+                    <label class="mb-label" for="mb-mod-link">{{ __('modboard::ui.mod.link') }}</label>
+                    <div class="mb-row">
+                        <input id="mb-mod-link" type="url" class="mb-input" maxlength="2000" placeholder="https://github.com/…/releases/download/…/mymod.jar"
+                            wire:model="modLink" @disabled(! $perm['manage'])>
+                        @if ($perm['manage'])
+                            <x-filament::button size="sm" color="gray" wire:click="saveLink" wire:target="saveLink">{{ __('modboard::ui.mod.save_link') }}</x-filament::button>
+                        @endif
+                    </div>
+                    <p class="mb-sub">{{ __('modboard::ui.mod.link_help') }}</p>
+                </div>
+            @endif
             @if (\Kindaw\Modboard\Filament\Support\Board::isSecureUrl($openMod->url))
                 <a class="mb-sub" href="{{ $openMod->url }}" target="_blank" rel="noopener noreferrer">{{ __('modboard::ui.browse.mod_page') }} &#8599;</a>
             @endif

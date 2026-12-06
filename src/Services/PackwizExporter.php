@@ -8,7 +8,7 @@ use Kindaw\Modboard\Models\ServerSettings;
 /**
  * Builds the packwiz files of a server's mod list: pack.toml, index.toml and mods/<slug>.pw.toml.
  * With $clientOnly (the public player link) server-only mods are left out too.
- * Disabled mods and own jars (local:, no download URL) are left out; own jars are reported.
+ * Disabled mods are left out. Own jars (local:) go in only with a download link the owner set; the rest are reported.
  */
 class PackwizExporter
 {
@@ -60,16 +60,19 @@ class PackwizExporter
     private function modToml(Mod $m, string $side): ?string
     {
         $out = 'name = '.self::s($m->title)."\nfilename = ".self::s($m->filename)."\nside = ".self::s($side)."\n\n[download]\n";
-        if ($m->src === 'mr' && $m->file_url) {
+        if (($m->src === 'mr' || $m->src === 'local') && $m->file_url) {
             $out .= 'url = '.self::s($m->file_url)."\n";
         } elseif ($m->src === 'cf') {
             $out .= "mode = \"metadata:curseforge\"\n";
         } else {
             return null;
         }
-        $out .= "hash-format = \"sha1\"\nhash = ".self::s($m->sha1)."\n\n";
+        $out .= "hash-format = \"sha1\"\nhash = ".self::s($m->sha1)."\n";
+        if ($m->src === 'local') {
+            return $out; // no mod site to update from
+        }
 
-        return $out.($m->src === 'mr'
+        return $out."\n".($m->src === 'mr'
             ? "[update.modrinth]\nmod-id = ".self::s($m->remote_id)."\nversion = ".self::s($m->version_id)."\n"
             : '[update.curseforge]'."\nfile-id = ".(int) $m->version_id."\nproject-id = ".(int) $m->remote_id."\n");
     }

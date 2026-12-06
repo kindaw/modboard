@@ -249,6 +249,19 @@ class ModService
         });
     }
 
+    /** An own jar's public download link (players' packwiz fetches it from there). Empty clears it. */
+    public function setFileUrl(ServerSettings $server, string $key, string $url, ?int $userId = null): void
+    {
+        $this->edit($server, $key, $userId, function (Mod $m) use ($url) {
+            if ($m->src !== 'local') {
+                throw new ModboardException('not_own_jar');
+            }
+            $m->file_url = $url !== '' ? $url : null;
+
+            return __('modboard::strings.history.link', ['title' => $m->title]);
+        });
+    }
+
     public static function cleanNote(?string $text): string
     {
         $text = strip_tags((string) $text);

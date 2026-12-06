@@ -4,6 +4,7 @@ namespace Kindaw\Modboard\Filament\Server\Concerns;
 
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Locked;
+use Kindaw\Modboard\Exceptions\ModboardException;
 use Kindaw\Modboard\Filament\Support\JarUploader;
 use Kindaw\Modboard\Services\LinkFetcher;
 use Kindaw\Modboard\Models\Mod;
@@ -33,6 +34,9 @@ trait HasBoard
     public string $modKey = '';
 
     public string $modNote = '';
+
+    /** Own jar's public download link, for the player pack. */
+    public string $modLink = '';
 
     /** Livewire temporary upload (a jar). */
     public $jarFile = null;
@@ -144,7 +148,39 @@ trait HasBoard
         $m = $this->ownMod($key);
         $this->modKey = $m->key;
         $this->modNote = $m->noteText();
+        $this->modLink = (string) $m->file_url;
         $this->openModal('mb-mod');
+    }
+
+    /**
+     * Own jar: set the public link players' packwiz downloads it from. The link is fetched once
+     * (same public-https checks as "add from link") and must give this exact jar, else every sync would fail its hash.
+     */
+    public function saveLink(): void
+    {
+        $this->allow('mods.manage');
+        $this->validate(['modLink' => ['nullable', 'string', 'max:2000']]);
+        $m = $this->ownMod($this->modKey);
+        $url = trim($this->modLink) === '' ? '' : LinkFetcher::direct($this->modLink);
+        $ok = $this->attempt(function () use ($m, $url) {
+            if ($url !== '') {
+                $f = app(LinkFetcher::class)->fetch($url);
+                try {
+                    if (! hash_equals(strtolower((string) $m->sha1), (string) sha1_file($f['path']))) {
+                        throw new ModboardException('link_mismatch');
+                    }
+                } finally {
+                    @unlink($f['path']);
+                }
+            }
+            app(ModService::class)->setFileUrl($this->row(), $m->key, $url, $this->userId());
+
+            return true;
+        });
+        if ($ok !== null) {
+            $this->modLink = $url;
+            $this->notify(__($url === '' ? 'modboard::ui.board.link_cleared' : 'modboard::ui.board.link_saved'));
+        }
     }
 
     public function saveNote(): void
