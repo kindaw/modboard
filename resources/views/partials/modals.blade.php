@@ -280,26 +280,7 @@
 {{-- Download popup: version and dependencies --}}
 <x-filament::modal id="mb-download" width="2xl" :close-by-clicking-away="false">
     <x-slot name="heading">{{ $dl ? $dl['title'] : '' }}@if ($dl && ! empty($dlInfo['author'])) <span class="mb-sub" style="font-weight:400">{{ __('modboard::ui.browse.by', ['author' => $dlInfo['author']]) }}</span>@endif</x-slot>
-    @if ($dl && $dlDone)
-        <div class="mb mb-stack">
-            <h3>{{ __('modboard::ui.download.added_to', ['server' => $server->name]) }}</h3>
-            <ul class="mb-list">
-                @foreach ($dlDone['titles'] as $t)
-                    <li class="mb-item" style="--c: var(--mb-ok)">{{ $t }}</li>
-                @endforeach
-            </ul>
-            <p class="mb-sub">{{ __('modboard::ui.download.done_text') }}</p>
-        </div>
-        <x-slot name="footer">
-            <div class="mb-row" style="justify-content:flex-end">
-                @if ($dlDone['undo'])
-                    <x-filament::button color="gray" wire:click="undoAdd">{{ __('modboard::ui.download.undo') }}</x-filament::button>
-                @endif
-                <x-filament::button color="gray" wire:click="closeDownload">{{ __('modboard::ui.download.keep_browsing') }}</x-filament::button>
-                <x-filament::button wire:click="closeDownload" x-on:click="$wire.closeBrowse(); $wire.setTab('apply')">{{ __('modboard::ui.board.review') }}</x-filament::button>
-            </div>
-        </x-slot>
-    @elseif ($dl)
+    @if ($dl)
         @php
             $dlIcon = \Kindaw\Modboard\Filament\Support\Board::safeIcon($dl['icon']);
             $fitRows = array_values(array_filter($dl['versions'], fn ($x) => $x['fits']));

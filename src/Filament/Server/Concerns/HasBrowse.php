@@ -2,6 +2,8 @@
 
 namespace Kindaw\Modboard\Filament\Server\Concerns;
 
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Kindaw\Modboard\Filament\Support\ModSearch;
 use Kindaw\Modboard\Models\Mod;
 use Kindaw\Modboard\Models\Snapshot;
@@ -9,6 +11,7 @@ use Kindaw\Modboard\Services\DependencyPlanner;
 use Kindaw\Modboard\Services\ModService;
 use Kindaw\Modboard\Services\Snapshots;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 
 /**
  * Browse (two looks, one behaviour) and the Download popup. Browsing needs mods.view;
@@ -86,9 +89,6 @@ trait HasBrowse
     #[Locked]
     public array $dlInfo = [];
 
-    /** @var ?array{titles: list<string>, undo: ?int} what the last add did */
-    #[Locked]
-    public ?array $dlDone = null;
 
     public function openBrowse(): void
     {
@@ -171,7 +171,6 @@ trait HasBrowse
         }
         $this->dlMode = 'add';
         $this->dlKey = '';
-        $this->dlDone = null;
         $this->resetMore();
         $plan = $this->attempt(fn () => app(DependencyPlanner::class)->plan($this->row(), $src, $id));
         if ($plan === null) {
@@ -198,7 +197,6 @@ trait HasBrowse
         }
         $this->dlMode = 'change';
         $this->dlKey = $m->key;
-        $this->dlDone = null;
         $this->resetMore();
         $this->fillPlan($plan);
         $this->dlInfo = $this->hitInfo($m->key);
@@ -321,23 +319,28 @@ trait HasBrowse
         if ($r === null) {
             return;
         }
-        $this->dlDone = ['titles' => array_values($r['added']), 'undo' => $before ? (int) $before : null];
+        $this->closeDownload();
+        $n = Notification::make()->success()->title(__('modboard::ui.download.added_to', ['server' => $this->server()->name]))
+            ->body(implode(', ', array_values($r['added'])).'. '.__('modboard::ui.download.done_text'));
+        if ($before) {
+            $n->actions([Action::make('undo')->label(__('modboard::ui.download.undo'))->button()->color('gray')
+                ->dispatch('mb-undo-add', ['to' => (int) $before])->close()]);
+        }
+        $n->send();
         foreach ($r['warn'] as $w) {
             $this->notify($w, 'warning');
         }
         $this->runSearch();
     }
 
-    /** Undo the last add by going back to the history entry from before it. */
-    public function undoAdd(): void
+    /** Undo an add (the notification's Undo button): go back to the history entry from before it, like a History rollback. */
+    #[On('mb-undo-add')]
+    public function undoAdd(int $to): void
     {
         $this->allow('mods.manage');
-        $to = $this->dlDone['undo'] ?? null;
-        if ($to !== null) {
-            $this->attempt(fn () => app(Snapshots::class)->rollback((int) $this->server()->id, (int) $to, $this->userId()));
+        if ($this->attempt(fn () => app(Snapshots::class)->rollback((int) $this->server()->id, $to, $this->userId())) !== null) {
+            $this->notify(__('modboard::ui.download.undone'));
         }
-        $this->dlDone = null;
-        $this->closeModal('mb-download');
         $this->runSearch();
     }
 
@@ -345,7 +348,6 @@ trait HasBrowse
     {
         $this->dl = [];
         $this->resetMore();
-        $this->dlDone = null;
         $this->closeModal('mb-download');
     }
 }

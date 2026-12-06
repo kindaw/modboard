@@ -187,7 +187,7 @@ return [
         'added_to' => 'Added to :server',
         'done_text' => 'The list is saved. Nothing reaches the server files until you apply it.',
         'undo' => 'Undo',
-        'keep_browsing' => 'Keep browsing',
+        'undone' => 'Add undone.',
         'followers' => ':n followers',
         'side_client' => 'Players only · goes to Client',
         'side_server' => 'Server only · goes to Server',
