@@ -38,7 +38,7 @@ Force apply needs `mods.apply`, `control.stop` and `control.start`.
 
 ## Install
 
-From the [Hub](https://pelican.dev/plugins), or by hand:
+From the [Hub](https://pelican.dev/plugins) soon, or by hand:
 
 1. Download `modboard.zip` from the [latest release](https://github.com/kindaw/modboard/releases/latest).
 2. Extract it into the panel's `plugins/` folder, so you get `plugins/modboard/plugin.json`.
