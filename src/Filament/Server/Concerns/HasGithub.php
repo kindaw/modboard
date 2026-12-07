@@ -1,0 +1,147 @@
+<?php
+
+namespace Kindaw\Modboard\Filament\Server\Concerns;
+
+use Kindaw\Modboard\Models\Mod;
+use Kindaw\Modboard\Services\GitHubPusher;
+use Kindaw\Modboard\Services\PackwizExporter;
+
+/**
+ * GitHub sync tab: one private repo per server, a token saved encrypted, a manual Push.
+ * Needs mods.sync (the token can write to the repo, so mods.view is not enough).
+ */
+trait HasGithub
+{
+    public string $ghRepo = '';
+
+    public string $ghBranch = '';
+
+    /** Only what the user typed; cleared after saving and never filled back from the database. */
+    public string $ghToken = '';
+
+    public function mountGithub(): void
+    {
+        $row = $this->row();
+        $this->ghRepo = (string) $row->github_repo;
+        $this->ghBranch = (string) ($row->github_branch ?: 'main');
+    }
+
+    public function saveGithub(): void
+    {
+        $this->allow('mods.sync');
+        $repo = GitHubPusher::repoFromInput($this->ghRepo);
+        $this->ghRepo = $repo;
+        $branch = trim($this->ghBranch) ?: 'main';
+        if (! preg_match(GitHubPusher::REPO_RE, $repo) || ! preg_match(GitHubPusher::BRANCH_RE, $branch)) {
+            $this->notify(__('modboard::ui.github.err_format'), 'danger');
+
+            return;
+        }
+        $row = $this->row();
+        $row->github_repo = $repo;
+        $row->github_branch = $branch;
+        if (trim($this->ghToken) !== '') {
+            $row->github_token = trim($this->ghToken);
+        }
+        $row->save();
+        $this->ghToken = '';
+        $this->notify(__('modboard::ui.github.saved'));
+    }
+
+    public function clearGithubToken(): void
+    {
+        $this->allow('mods.sync');
+        $row = $this->row();
+        $row->github_token = null;
+        $row->save();
+        $this->notify(__('modboard::ui.github.token_cleared'));
+    }
+
+    public function testGithub(): void
+    {
+        $this->allow('mods.sync');
+        $row = $this->row();
+        if (! $row->github_repo || ! $row->github_token) {
+            $this->notify(__('modboard::ui.github.err_unset'), 'danger');
+
+            return;
+        }
+        $ok = $this->ghAttempt(function () use ($row) {
+            app(GitHubPusher::class)->test((string) $row->github_repo, (string) $row->github_token);
+
+            return true;
+        });
+        if ($ok) {
+            $this->notify(__('modboard::ui.github.test_ok'));
+        }
+    }
+
+    public function pushGithub(): void
+    {
+        $this->allow('mods.sync');
+        $row = $this->row();
+        if (! $row->github_repo || ! $row->github_token) {
+            $this->notify(__('modboard::ui.github.err_unset'), 'danger');
+
+            return;
+        }
+        $pack = app(PackwizExporter::class)->build($row, (string) $this->server()->name, Mod::query()->where('server_id', $row->server_id)->get(), clientOnly: true);
+        // Wrapped in an array so null (attempt() failed, already shown) differs from "nothing changed".
+        $res = $this->ghAttempt(fn () => ['sha' => app(GitHubPusher::class)->push(
+            (string) $row->github_repo,
+            (string) ($row->github_branch ?: 'main'),
+            (string) $row->github_token,
+            $pack['files'],
+            __('modboard::ui.github.commit_message', ['count' => $pack['count']]),
+        )]);
+        if ($res === null) {
+            return;
+        }
+        $sha = $res['sha'];
+        if ($sha === null) {
+            $this->notify(__('modboard::ui.github.unchanged'), 'warning');
+
+            return;
+        }
+        $row->github_pushed_at = now();
+        $row->github_pushed_sha = $sha;
+        $row->save();
+        $this->notify(__('modboard::ui.github.pushed', ['count' => $pack['count']]));
+    }
+
+    /** @return array<string, mixed> */
+    protected function githubData(): array
+    {
+        $row = $this->row();
+        $pack = app(PackwizExporter::class)->build($row, (string) $this->server()->name, Mod::query()->where('server_id', $row->server_id)->get(), clientOnly: true);
+
+        // Repo and branch were checked when saved. Works for players only while the repo is public.
+        $url = $row->github_repo ? 'https://raw.githubusercontent.com/'.$row->github_repo.'/'.($row->github_branch ?: 'main').'/pack.toml' : null;
+
+        return [
+            'ghPackUrl' => $url,
+            'ghAtlUnix' => $url ? \Kindaw\Modboard\Filament\Support\PackLinks::atLauncherCommandUnix($url) : null,
+            'ghPrismUnix' => $url ? \Kindaw\Modboard\Filament\Support\PackLinks::prismCommandUnix($url) : null,
+            'ghPrism' => $url ? \Kindaw\Modboard\Filament\Support\PackLinks::prismCommand($url) : null,
+            'ghAtl' => $url ? \Kindaw\Modboard\Filament\Support\PackLinks::atLauncherCommand($url) : null,
+            'ghHasToken' => (bool) $row->github_token,
+            'ghPushedAt' => $row->github_pushed_at,
+            'ghPushedSha' => $row->github_pushed_sha,
+            'ghCount' => $pack['count'],
+            'ghSkipped' => $pack['skipped'],
+            'ghRepoUrl' => $row->github_repo ? 'https://github.com/'.$row->github_repo : null,
+        ];
+    }
+
+    /** attempt() plus a network failure (GitHub unreachable, timeout) as a red notice instead of a 500. */
+    private function ghAttempt(callable $fn): mixed
+    {
+        try {
+            return $this->attempt($fn);
+        } catch (\Illuminate\Http\Client\ConnectionException) {
+            $this->notify(__('modboard::ui.github.err_network'), 'danger');
+
+            return null;
+        }
+    }
+}

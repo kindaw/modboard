@@ -1,0 +1,19 @@
+{
+    "id": "modboard",
+    "name": "Modboard",
+    "author": "Kindaw",
+    "version": "0.1.0",
+    "description": "Manage Minecraft mods per server: Modrinth and CurseForge, dependencies, server/client split, preview and apply.",
+    "category": "plugin",
+    "url": "https://github.com/kindaw/modboard",
+    "update_url": "https://raw.githubusercontent.com/kindaw/modboard/main/update.json",
+    "namespace": "Kindaw\\Modboard",
+    "class": "ModboardPlugin",
+    "panels": [
+        "server",
+        "admin"
+    ],
+    "panel_version": "^1.0.0-rc.4",
+    "api_version": 1,
+    "composer_packages": null
+}

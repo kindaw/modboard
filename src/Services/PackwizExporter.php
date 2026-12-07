@@ -1,0 +1,85 @@
+<?php
+
+namespace Kindaw\Modboard\Services;
+
+use Kindaw\Modboard\Models\Mod;
+use Kindaw\Modboard\Models\ServerSettings;
+
+/**
+ * Builds the packwiz files of a server's mod list: pack.toml, index.toml and mods/<slug>.pw.toml.
+ * With $clientOnly (the public player link) server-only mods are left out too.
+ * Disabled mods are left out. Own jars (local:) go in only with a download link the owner set; the rest are reported.
+ */
+class PackwizExporter
+{
+    /**
+     * @param  iterable<Mod>  $mods
+     * @return array{files: array<string, string>, count: int, skipped: list<string>}
+     */
+    public function build(ServerSettings $server, string $packName, iterable $mods, bool $clientOnly = false): array
+    {
+        $mods = is_array($mods) ? array_values($mods) : iterator_to_array($mods, false);
+        $sides = SideResolver::forMods($mods);
+        usort($mods, fn (Mod $a, Mod $b) => $a->key <=> $b->key);
+
+        $files = [];
+        $skipped = [];
+        foreach ($mods as $m) {
+            if ($m->disabled) {
+                continue;
+            }
+            $side = $sides[$m->key][0] ?? 'both';
+            if ($clientOnly && $side === 'server') {
+                continue;
+            }
+            $toml = $this->modToml($m, $side);
+            if ($toml === null) {
+                $skipped[] = $m->title;
+
+                continue;
+            }
+            $files['mods/'.preg_replace('/[^A-Za-z0-9._-]/', '-', $m->slug ?: $m->remote_id).'.pw.toml'] = $toml;
+        }
+
+        $index = "hash-format = \"sha256\"\n";
+        foreach ($files as $path => $body) {
+            $index .= "\n[[files]]\nfile = ".self::s($path)."\nhash = ".self::s(hash('sha256', $body))."\nmetafile = true\n";
+        }
+
+        $pack = 'name = '.self::s($packName)."\npack-format = \"packwiz:1.1.0\"\n\n[index]\nfile = \"index.toml\"\n"
+            ."hash-format = \"sha256\"\nhash = ".self::s(hash('sha256', $index))."\n\n[versions]\n"
+            .'minecraft = '.self::s((string) $server->mc)."\n";
+        // shortcut: no loader key when the version is unknown; packwiz-installer then can't install the loader, set it in the admin page.
+        if ($server->loader && $server->loader_version) {
+            $pack .= $server->loader.' = '.self::s((string) $server->loader_version)."\n";
+        }
+
+        return ['files' => ['pack.toml' => $pack, 'index.toml' => $index] + $files, 'count' => count($files), 'skipped' => $skipped];
+    }
+
+    private function modToml(Mod $m, string $side): ?string
+    {
+        $out = 'name = '.self::s($m->title)."\nfilename = ".self::s($m->filename)."\nside = ".self::s($side)."\n\n[download]\n";
+        if (($m->src === 'mr' || $m->src === 'local') && $m->file_url) {
+            $out .= 'url = '.self::s($m->file_url)."\n";
+        } elseif ($m->src === 'cf') {
+            $out .= "mode = \"metadata:curseforge\"\n";
+        } else {
+            return null;
+        }
+        $out .= "hash-format = \"sha1\"\nhash = ".self::s($m->sha1)."\n";
+        if ($m->src === 'local') {
+            return $out; // no mod site to update from
+        }
+
+        return $out."\n".($m->src === 'mr'
+            ? "[update.modrinth]\nmod-id = ".self::s($m->remote_id)."\nversion = ".self::s($m->version_id)."\n"
+            : '[update.curseforge]'."\nfile-id = ".(int) $m->version_id."\nproject-id = ".(int) $m->remote_id."\n");
+    }
+
+    /** A TOML basic string. */
+    private static function s(string $v): string
+    {
+        return json_encode($v, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    }
+}

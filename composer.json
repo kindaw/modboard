@@ -1,0 +1,28 @@
+{
+    "name": "kindaw/modboard",
+    "description": "Modboard: a Pelican panel plugin to manage Minecraft mods per server. This file is for development only; inside the panel, Pelican autoloads src/.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.3",
+        "ext-zip": "*",
+        "ext-mbstring": "*"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^10.0 || ^11.0",
+        "phpunit/phpunit": "^11.5 || ^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Kindaw\\Modboard\\": "src/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit -c ../mod-board-dev/phpunit.xml"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
