@@ -70,7 +70,7 @@ class ModboardPluginProvider extends ServiceProvider
     {
         UiSettings::applyToConfig();
         $this->registerActivityLines();
-        $this->loadRoutesFrom(plugin_path('modboard', 'routes/web.php'));
+        $this->loadRoutesFrom(dirname(__DIR__, 2).'/routes/web.php');
     }
 
     /** Put the texts of Modboard's activity events into the panel's own "activity" lang group. */
