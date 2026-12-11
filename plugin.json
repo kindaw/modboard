@@ -2,7 +2,7 @@
     "id": "modboard",
     "name": "Modboard",
     "author": "Kindaw",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Manage Minecraft mods per server: Modrinth and CurseForge, dependencies, server/client split, preview and apply.",
     "category": "plugin",
     "url": "https://github.com/kindaw/modboard",
