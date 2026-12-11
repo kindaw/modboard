@@ -2,6 +2,7 @@
 
 namespace Kindaw\Modboard\Services;
 
+use Kindaw\Modboard\Filament\Support\ServerQualifier;
 use Kindaw\Modboard\Models\Mod;
 use Kindaw\Modboard\Models\ServerSettings;
 
@@ -49,9 +50,11 @@ class PackwizExporter
         $pack = 'name = '.self::s($packName)."\npack-format = \"packwiz:1.1.0\"\n\n[index]\nfile = \"index.toml\"\n"
             ."hash-format = \"sha256\"\nhash = ".self::s(hash('sha256', $index))."\n\n[versions]\n"
             .'minecraft = '.self::s((string) $server->mc)."\n";
-        // shortcut: no loader key when the version is unknown; packwiz-installer then can't install the loader, set it in the admin page.
-        if ($server->loader && $server->loader_version) {
-            $pack .= $server->loader.' = '.self::s((string) $server->loader_version)."\n";
+        // Loader line (fabric = "0.16.10"): a saved version wins, else the egg variable or the loader's newest stable build.
+        $loaderVersion = $server->loader_version ?: ($server->loader && $server->mc
+            ? ServerQualifier::loaderVersion($server->server, (string) $server->loader, (string) $server->mc) : null);
+        if ($server->loader && $loaderVersion) {
+            $pack .= $server->loader.' = '.self::s((string) $loaderVersion)."\n";
         }
 
         return ['files' => ['pack.toml' => $pack, 'index.toml' => $index] + $files, 'count' => count($files), 'skipped' => $skipped];

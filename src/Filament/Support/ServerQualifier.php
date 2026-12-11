@@ -139,6 +139,83 @@ class ServerQualifier
         return self::shows(self::detect($server, false), $row, UiSettings::showOnQualifying());
     }
 
+    /**
+     * The loader version for pack.toml: the egg's loader variable (FABRIC_VERSION…) when it holds a real version,
+     * else the loader's newest stable build for this Minecraft version. Null if neither is known.
+     */
+    public static function loaderVersion(?object $server, string $loader, string $mc): ?string
+    {
+        $var = array_search($loader, self::LOADER_VARIABLES, true);
+        if ($server !== null && $var !== false) {
+            $v = $server->variables()->get()->firstWhere('env_variable', $var);
+            $value = trim((string) ($v?->server_value ?? $v?->default_value ?? ''));
+            $value = str_starts_with($value, $mc.'-') ? substr($value, strlen($mc) + 1) : $value; // forge: "1.20.1-47.2.0"
+            if (preg_match('/^\d[A-Za-z0-9._+-]*$/', $value) === 1) { // not "latest" / "recommended"
+                return $value;
+            }
+        }
+
+        return self::latestLoader($loader, $mc);
+    }
+
+    /** The loader's newest stable build for a Minecraft version, from the loader's own metadata; cached for an hour. */
+    public static function latestLoader(string $loader, string $mc): ?string
+    {
+        if (preg_match('/^[A-Za-z0-9][A-Za-z0-9._+-]*$/', $mc) !== 1) {
+            return null;
+        }
+
+        return Cache::remember("modboard:loader:$loader:$mc", 3600, function () use ($loader, $mc) {
+            $get = function (string $url) {
+                try {
+                    $r = Http::acceptJson()->withUserAgent((string) config('modboard.http.user_agent', 'Modboard'))
+                        ->timeout((int) config('modboard.http.timeout', 30))->get($url);
+
+                    return $r->successful() ? (array) $r->json() : [];
+                } catch (\Throwable) {
+                    return [];
+                }
+            };
+            switch ($loader) {
+                case 'fabric':
+                    foreach ($get('https://meta.fabricmc.net/v2/versions/loader/'.$mc) as $x) {
+                        if ($x['loader']['stable'] ?? false) {
+                            return (string) $x['loader']['version'];
+                        }
+                    }
+
+                    return null;
+                case 'quilt':
+                    foreach ($get('https://meta.quiltmc.org/v3/versions/loader/'.$mc) as $x) {
+                        $v = (string) ($x['loader']['version'] ?? '');
+                        if ($v !== '' && ! str_contains($v, '-')) { // skip betas
+                            return $v;
+                        }
+                    }
+
+                    return null;
+                case 'forge':
+                    $promos = (array) ($get('https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json')['promos'] ?? []);
+
+                    return isset($promos["$mc-recommended"]) ? (string) $promos["$mc-recommended"] : (isset($promos["$mc-latest"]) ? (string) $promos["$mc-latest"] : null);
+                case 'neoforge':
+                    // NeoForge numbers its builds after the MC version: 1.21.1 → 21.1.x.
+                    // shortcut: assumes that scheme holds for new MC numbering too, check when a pack shows no neoforge line.
+                    $prefix = preg_match('/^1\.(\d+)(?:\.(\d+))?$/', $mc, $m) ? $m[1].'.'.($m[2] ?? '0').'.' : $mc.'.';
+                    $best = null;
+                    foreach ((array) ($get('https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge')['versions'] ?? []) as $v) {
+                        if (str_starts_with((string) $v, $prefix) && ! str_contains((string) $v, '-')) {
+                            $best = (string) $v; // listed oldest first
+                        }
+                    }
+
+                    return $best;
+            }
+
+            return null;
+        });
+    }
+
     /** The newest Minecraft release known to Modrinth; cached for an hour. Null if it can't be found. */
     public static function latestRelease(): ?string
     {
