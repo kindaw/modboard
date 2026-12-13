@@ -50,7 +50,9 @@ class ApplyService
     // ================================================================== for the UI
 
     /**
-     * @return array{state: string, secondsLeft: ?int, step: ?string, message: ?string, error: ?string, mode: ?string, updatedAt: ?string}
+     * @return array{state: string, secondsLeft: ?int, step: ?string, message: ?string, error: ?string, mode: ?string, updatedAt: ?string,
+     *     jars: array<string, array{st: string, pct: int, est: bool}>, failedAt: ?string}
+     *     jars: per file name, st is queued|busy|done|failed; failedAt is the step a failed run was on
      */
     public static function progress(Server $server): array
     {
@@ -82,7 +84,7 @@ class ApplyService
         if (self::isBusy($server)) {
             throw new ApplyException('busy');
         }
-        self::writeProgress($server, 'applying', ['step' => 'queued', 'message' => __('modboard::apply.progress.queued')]);
+        self::writeProgress($server, 'applying', ['step' => 'queued', 'mode' => null, 'jars' => [], 'message' => __('modboard::apply.progress.queued')]);
         ApplyJob::dispatch($server, $userId);
     }
 
@@ -101,7 +103,7 @@ class ApplyService
         }
         Cache::forget(self::cancelKey($server));
         self::writeProgress($server, $mode === 'warn' ? 'warning' : 'stopping', [
-            'step' => 'queued', 'mode' => $mode, 'message' => __('modboard::apply.progress.queued'),
+            'step' => 'queued', 'mode' => $mode, 'jars' => [], 'message' => __('modboard::apply.progress.queued'),
             'secondsLeft' => $mode === 'warn' ? self::countdownSeconds() : null,
         ]);
         ForceApplyJob::dispatch($server, $userId, $mode);
@@ -303,20 +305,46 @@ class ApplyService
             throw new ApplyException('no_source', ['list' => implode(', ', $noSource)]);
         }
 
+        // Per-jar progress for the Apply tab, keyed by file name. est: pulled by Wings, so the % is partly a guess.
+        $jars = [];
+        foreach ($toWrite as $fn => $m) {
+            $jars[(string) $fn] = ['st' => 'queued', 'pct' => 0, 'est' => ! $this->cache->has((string) $m->sha1)];
+        }
         $written = [];
         $i = 0;
         foreach ($toWrite as $fn => $m) {
             $i++;
-            self::writeProgress($server, 'applying', ['step' => 'write',
-                'message' => __('modboard::apply.progress.writing', ['title' => $m->title, 'n' => $i, 'total' => count($toWrite)])]);
-            if ($this->cache->has((string) $m->sha1)) {
-                $this->files->writeJar($server, $fn, $this->cache->path((string) $m->sha1), (string) $m->sha1, true);
-                $this->cache->touch((string) $m->sha1);
-                $written[$fn] = (int) filesize($this->cache->path((string) $m->sha1));
-            } else {
-                $got = $this->files->pullJar($server, (string) $m->file_url, $fn, $m->size, (string) $m->sha1, true);
-                $written[$fn] = $got['size'];
+            $fn = (string) $fn;
+            $msg = __('modboard::apply.progress.writing', ['title' => $m->title, 'n' => $i, 'total' => count($toWrite)]);
+            $jars[$fn]['st'] = 'busy';
+            self::writeProgress($server, 'applying', ['step' => 'write', 'message' => $msg, 'jars' => $jars]);
+            $last = microtime(true);
+            $tick = function (float $f) use ($server, $msg, $fn, &$jars, &$last) {
+                if (microtime(true) - $last < 0.5) {
+                    return; // the cache write is not free; twice a second is plenty for the UI
+                }
+                $last = microtime(true);
+                $jars[$fn]['pct'] = (int) floor(min(1, $f) * 100);
+                self::writeProgress($server, 'applying', ['step' => 'write', 'message' => $msg, 'jars' => $jars]);
+            };
+            try {
+                if ($this->cache->has((string) $m->sha1)) {
+                    $this->files->writeJar($server, $fn, $this->cache->path((string) $m->sha1), (string) $m->sha1, true, $tick);
+                    $this->cache->touch((string) $m->sha1);
+                    $written[$fn] = (int) filesize($this->cache->path((string) $m->sha1));
+                } else {
+                    $got = $this->files->pullJar($server, (string) $m->file_url, $fn, $m->size, (string) $m->sha1, true, $tick);
+                    $written[$fn] = $got['size'];
+                }
+            } catch (\Throwable $e) {
+                $jars[$fn]['st'] = 'failed';
+                self::writeProgress($server, 'applying', ['step' => 'write', 'message' => $msg, 'jars' => $jars]);
+                throw $e;
             }
+            $jars[$fn] = ['st' => 'done', 'pct' => 100] + $jars[$fn];
+        }
+        if ($jars) {
+            self::writeProgress($server, 'applying', ['step' => 'write', 'jars' => $jars]);
         }
         if ($toDelete) {
             self::writeProgress($server, 'applying', ['step' => 'delete',
@@ -389,7 +417,12 @@ class ApplyService
     /** @param array<string, mixed> $fields */
     public static function writeProgress(Server $server, string $state, array $fields = []): void
     {
-        $keep = in_array($state, self::ACTIVE, true) ? array_intersect_key(self::progress($server), ['mode' => true]) : [];
+        $prev = self::progress($server);
+        // jars stay until the next apply starts (start* pass jars: []), so a failed or finished run still shows them.
+        $keep = array_intersect_key($prev, ['mode' => true, 'jars' => true]);
+        if ($state === 'failed') {
+            $keep['failedAt'] = $prev['step'];
+        }
         $p = array_merge(self::blankProgress(), $keep, $fields, ['state' => $state, 'updatedAt' => now()->toIso8601String()]);
         foreach (['message', 'error'] as $k) {
             if ($p[$k] !== null) {
@@ -402,7 +435,8 @@ class ApplyService
     /** @return array{state: string, secondsLeft: ?int, step: ?string, message: ?string, error: ?string, mode: ?string, updatedAt: ?string} */
     private static function blankProgress(): array
     {
-        return ['state' => 'idle', 'secondsLeft' => null, 'step' => null, 'message' => null, 'error' => null, 'mode' => null, 'updatedAt' => null];
+        return ['state' => 'idle', 'secondsLeft' => null, 'step' => null, 'message' => null, 'error' => null, 'mode' => null, 'updatedAt' => null,
+            'jars' => [], 'failedAt' => null];
     }
 
     private static function refuseUnlessStopped(?\App\Enums\ContainerStatus $status): void

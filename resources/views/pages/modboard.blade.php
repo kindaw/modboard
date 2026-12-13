@@ -7,6 +7,9 @@
         @elseif ($screen === 'browse')
             @include($browseStyle === 'cards' ? 'modboard::partials.browse-cards' : 'modboard::partials.browse-list')
         @else
+            {{-- "Add mod" flips opening at once, so Browse's skeleton shows while the server catches up. --}}
+            <div x-data="{ opening: false }" style="display:contents" wire:key="mb-screen-board">
+            <div :class="{ 'mb-hide': opening }" style="display:contents">
             <div class="mb-row mb-between" style="align-items:flex-end">
                 <div class="mb-stack" style="gap:6px">
                     <h1>{{ __('modboard::ui.title') }}</h1>
@@ -31,7 +34,7 @@
                                     {{ __('modboard::ui.board.update_all', ['count' => $board['updatable']]) }}
                                 </x-filament::button>
                             @endif
-                            <x-filament::button icon="tabler-plus" wire:click="openBrowse">
+                            <x-filament::button icon="tabler-plus" wire:click="openBrowse" x-on:click="opening = true">
                                 {{ __('modboard::ui.board.add') }}
                             </x-filament::button>
                         @endif
@@ -57,6 +60,18 @@
             @else
                 @include('modboard::partials.history')
             @endif
+            </div>
+            <div class="mb-stack" style="gap:24px" x-show="opening" x-cloak aria-busy="true">
+                <div class="mb-stack" style="gap:6px">
+                    <div class="mb-sk" style="width:64px;height:20px"></div>
+                    <h1>{{ __('modboard::ui.browse.title') }}</h1>
+                    <p class="mb-muted">{{ __('modboard::ui.browse.showing', ['loader' => ucfirst((string) $row->loader), 'mc' => $row->mc]) }}</p>
+                </div>
+                <div class="mb-results mb-loading">
+                    @include('modboard::partials.browse-skeleton', ['layout' => $browseStyle === 'cards' ? 'cards' : 'list'])
+                </div>
+            </div>
+            </div>
         @endif
     </div>
 

@@ -36,7 +36,7 @@ trait HasLoaderSwitch
             return;
         }
         $this->rowCache = null;
-        Cache::forget('modboard:updates:'.$this->server()->id);
+        Cache::forget(\Kindaw\Modboard\Jobs\CheckUpdatesJob::key($this->server()->id));
         Cache::forget('modboard:badge:'.$this->server()->id);
         $this->updates = [];
         $this->updatesChecked = false;

@@ -56,6 +56,10 @@ class Modboard extends Page
 
     public string $tab = 'mods';
 
+    /** This page's own URL, for Browse's Back link: a navigation does not wait behind a running search. */
+    #[Locked]
+    public string $pageUrl = '';
+
     public static function getNavigationLabel(): string
     {
         return (string) __('modboard::ui.nav');
@@ -106,6 +110,7 @@ class Modboard extends Page
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
+        $this->pageUrl = request()->url();
         UiSettings::applyToConfig();
         if (! $this->configured()) {
             $this->screen = 'first';

@@ -1,8 +1,8 @@
 {{-- Browse, Modrinth style: filters on the left, results as a list. --}}
-<div class="mb-stack">
+<div class="mb-stack" wire:key="mb-screen-browse">
     <div class="mb-row mb-between">
         <div class="mb-stack" style="gap:6px">
-            <div><x-filament::link tag="button" icon="tabler-arrow-left" wire:click="closeBrowse">{{ __('modboard::ui.browse.back') }}</x-filament::link></div>
+            <div><x-filament::link :href="$pageUrl" icon="tabler-arrow-left" wire:navigate>{{ __('modboard::ui.browse.back') }}</x-filament::link></div>
             <h1>{{ __('modboard::ui.browse.title') }}</h1>
             <p class="mb-muted">{{ __('modboard::ui.browse.showing', ['loader' => ucfirst((string) $row->loader), 'mc' => $row->mc]) }}</p>
         </div>
@@ -31,21 +31,26 @@
                     </select>
                 </div>
                 <div>
-                    <label class="mb-label" for="mb-per">{{ __('modboard::ui.browse.show') }}</label>
+                    <label class="mb-label" for="mb-per">{{ __('modboard::ui.browse.per_page') }}</label>
                     <select id="mb-per" class="mb-input" wire:model.live="bPer">
-                        <option value="20">20</option>
-                        <option value="50">50</option>
+                        @foreach (\Kindaw\Modboard\Filament\Support\ModSearch::PER_PAGE as $n)
+                            <option value="{{ $n }}">{{ $n }}</option>
+                        @endforeach
                     </select>
                 </div>
             </div>
 
-            <div wire:loading.delay wire:target="runSearch,bQ,bSrc,bSort,bSide,bCategory,bHide,bPer,goToPage" class="mb-sub mb-pulse">{{ __('modboard::ui.browse.searching') }}</div>
+            <div wire:loading.delay wire:target="runSearch,bQ,bSrc,bSort,bSide,bCategory,bHide,bPer,goToPage" class="mb-sr" role="status">{{ __('modboard::ui.browse.searching') }}</div>
 
             @if ($bError)
                 <div class="mb-errbox">{{ $bError }}</div>
             @endif
 
-            <ul class="mb-list">
+            @include('modboard::partials.browse-pages')
+
+            <div class="mb-results{{ $bReady ? '' : ' mb-loading' }}" wire:loading.class.delay="mb-loading" wire:target="runSearch,bQ,bSrc,bSort,bSide,bCategory,bHide,bPer,goToPage" @if (! $bReady) wire:init="runSearch" @endif>
+                @include('modboard::partials.browse-skeleton', ['layout' => 'list'])
+                <ul class="mb-list mb-real">
                 @forelse ($bHits as $h)
                     <li class="mb-result" wire:key="hit-{{ $h['key'] }}">
                         @include('modboard::partials.browse-hit', ['h' => $h, 'big' => 'mb-lg'])
@@ -56,6 +61,7 @@
                     @endunless
                 @endforelse
             </ul>
+            </div>
 
             @include('modboard::partials.browse-pages')
         </div>

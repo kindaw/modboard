@@ -8,6 +8,7 @@ use Kindaw\Modboard\Exceptions\ModboardException;
 use Kindaw\Modboard\Filament\Support\JarUploader;
 use Kindaw\Modboard\Services\LinkFetcher;
 use Kindaw\Modboard\Models\Mod;
+use Kindaw\Modboard\Jobs\CheckUpdatesJob;
 use Kindaw\Modboard\Services\ModService;
 use Kindaw\Modboard\Services\SideResolver;
 
@@ -29,6 +30,10 @@ trait HasBoard
 
     public bool $updatesChecked = false;
 
+    /** Unix time the background update check was asked for; the board polls until its answer is there. */
+    #[Locked]
+    public ?int $updatesAskedAt = null;
+
     /** The mod open in the "mod" dialog. */
     #[Locked]
     public string $modKey = '';
@@ -46,10 +51,13 @@ trait HasBoard
 
     private function updatesCacheKey(): string
     {
-        return 'modboard:updates:'.$this->server()->id;
+        return CheckUpdatesJob::key($this->server()->id);
     }
 
-    /** Looks for newer files (a few mod site requests); the answer is kept 10 minutes. */
+    /**
+     * Shows the newer files found by CheckUpdatesJob. The check itself (20-30 s for a big list) runs on the
+     * queue, never in this request, so clicks on the page do not wait for it; the board polls this until it is done.
+     */
     public function checkUpdates(bool $fresh = false): void
     {
         $this->allow('mods.view');
@@ -59,10 +67,16 @@ trait HasBoard
         if ($fresh) {
             Cache::forget($this->updatesCacheKey());
         }
-        $found = $this->attempt(fn () => Cache::remember($this->updatesCacheKey(), 600,
-            fn () => app(ModService::class)->checkUpdates($this->row())));
-        $this->updates = $found ?? [];
+        $found = Cache::get($this->updatesCacheKey());
+        if (! is_array($found)) {
+            CheckUpdatesJob::dispatch($this->server()->id); // unique per server: polling does not queue more
+            $this->updatesAskedAt ??= now()->timestamp;
+
+            return;
+        }
+        $this->updates = $found;
         $this->updatesChecked = true;
+        $this->updatesAskedAt = null;
     }
 
     public function updateAll(): void

@@ -6,7 +6,7 @@ use Kindaw\Modboard\Filament\Support\ApplyBridge;
 use Livewire\Attributes\Locked;
 
 /**
- * The Apply tab: the diff, Apply, Force apply, Rescan, Adopt, Cancel.
+ * The Apply tab: the diff, Apply, Force apply, Rescan, Adopt, Sync from folder, Cancel.
  * mods.view sees the diff and rescans; mods.manage handles hand-added jars;
  * mods.apply applies; Force apply also needs control.stop and control.start.
  */
@@ -75,17 +75,26 @@ trait HasApply
         if (! $this->isListedJar($filename)) {
             return;
         }
-        ApplyBridge::adopt($this->server(), $filename, $this->actor());
+        ApplyBridge::adopt($this->server(), [$filename], $this->actor());
         $this->notify(__('modboard::ui.apply.adopt_started', ['file' => $filename]));
     }
 
     public function adoptAll(): void
     {
         $this->allow('mods.manage');
-        foreach (ApplyBridge::plan($this->server())['purple'] as $p) {
-            ApplyBridge::adopt($this->server(), (string) $p['filename'], $this->actor());
+        $names = array_map(fn ($p) => (string) $p['filename'], ApplyBridge::plan($this->server())['purple']);
+        if ($names) {
+            ApplyBridge::adopt($this->server(), $names, $this->actor());
         }
         $this->notify(__('modboard::ui.apply.adopt_all_started'));
+    }
+
+    /** Rescan mods/ and adopt every jar not in the list, so the board matches the folder. */
+    public function syncFolder(): void
+    {
+        $this->allow('mods.manage');
+        ApplyBridge::adopt($this->server(), null, $this->actor());
+        $this->notify(__('modboard::ui.apply.sync_started'));
     }
 
     public function removeOnApply(string $filename, bool $on = true): void
@@ -135,9 +144,16 @@ trait HasApply
             && ($state->scanned_at === null || $state->scanned_at->timestamp < $this->scanRequestedAt)
             && now()->timestamp - $this->scanRequestedAt < 180;
 
+        $adopt = ApplyBridge::adoptResult($server);
+        // A worker killed mid-batch leaves "running" behind: stop polling once it goes quiet.
+        $adopting = $adopt['state'] === 'running' && $adopt['at'] !== null && now()->diffInSeconds($adopt['at'], true) < 180;
+
         return [
+            'adopt' => $adopt,
+            'adopting' => $adopting,
             'plan' => ApplyBridge::plan($server),
             'progress' => $progress,
+            'stages' => ApplyBridge::stages($progress),
             'busy' => ApplyBridge::isBusy($progress),
             'status' => ApplyBridge::status($server),
             'canApply' => ApplyBridge::canApply($server),

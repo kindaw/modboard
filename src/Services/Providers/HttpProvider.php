@@ -4,6 +4,7 @@ namespace Kindaw\Modboard\Services\Providers;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -29,7 +30,32 @@ abstract class HttpProvider implements ProviderInterface
      */
     protected function get(string $path, array $query = []): ?array
     {
-        return $this->send('GET', $path, $query);
+        // Kept 10 minutes: Add reuses what the Download dialog just fetched (each lookup is 1-3 s from the panel).
+        // A 404 (null) and errors are not kept. Inside fresh() the site is always asked (and the copy renewed).
+        $key = 'modboard:provider:'.sha1($this->baseUrl().'|'.$path.'|'.http_build_query($query));
+        if (! self::$fresh) {
+            return Cache::remember($key, 600, fn () => $this->send('GET', $path, $query));
+        }
+        $r = $this->send('GET', $path, $query);
+        if ($r !== null) {
+            Cache::put($key, $r, 600);
+        }
+
+        return $r;
+    }
+
+    private static bool $fresh = false;
+
+    /** Run $fn with live lookups only: for anything that decides which version is newest. */
+    public static function fresh(callable $fn): mixed
+    {
+        $was = self::$fresh;
+        self::$fresh = true;
+        try {
+            return $fn();
+        } finally {
+            self::$fresh = $was;
+        }
     }
 
     /**

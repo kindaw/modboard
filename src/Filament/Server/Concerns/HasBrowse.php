@@ -48,6 +48,10 @@ trait HasBrowse
     #[Locked]
     public ?string $bError = null;
 
+    /** False until the first search after opening Browse: the view shows the skeleton and starts it with wire:init. */
+    #[Locked]
+    public bool $bReady = false;
+
     // Download popup. $dl is the DependencyPlanner result; the user's choices are the other properties.
 
     /** @var array<string, mixed> */
@@ -95,13 +99,8 @@ trait HasBrowse
         $this->allow('mods.view');
         $this->screen = 'browse';
         $this->bPage = 1;
-        $this->runSearch();
-    }
-
-    public function closeBrowse(): void
-    {
-        $this->screen = 'board';
         $this->bHits = [];
+        $this->bReady = false; // open at once with the skeleton; the view runs the first search
     }
 
     /** Any filter change searches again from page 1. */
@@ -128,6 +127,7 @@ trait HasBrowse
     public function runSearch(): void
     {
         $this->allow('mods.view');
+        $this->bReady = true;
         if (! $this->configured()) {
             return;
         }

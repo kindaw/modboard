@@ -53,7 +53,7 @@
     @if ($h['inList'])
         <span class="mb-badge mb-b-gray">{{ __('modboard::ui.browse.in_list') }}</span>
     @elseif ($perm['manage'])
-        <x-filament::button size="sm" icon="tabler-download" wire:click="openDownload({{ \Illuminate\Support\Js::from($h['src']) }}, {{ \Illuminate\Support\Js::from($h['id']) }})" wire:loading.attr="disabled" wire:target="openDownload">
+        <x-filament::button size="sm" icon="tabler-download" wire:click="openDownload({{ \Illuminate\Support\Js::from($h['src']) }}, {{ \Illuminate\Support\Js::from($h['id']) }})" wire:loading.attr="disabled" wire:target="openDownload({{ \Illuminate\Support\Js::from($h['src']) }}, {{ \Illuminate\Support\Js::from($h['id']) }})">
             {{ __('modboard::ui.browse.download') }}
         </x-filament::button>
     @endif

@@ -2,7 +2,7 @@
     $colorFor = ['server' => 'ok', 'both' => 'info', 'client' => 'warn'];
 @endphp
 
-<div class="mb-stack" wire:init="checkUpdates">
+<div class="mb-stack" wire:init="checkUpdates" @if (($updatesAskedAt ?? null) && now()->timestamp - $updatesAskedAt < 300) wire:poll.3s="checkUpdates" @endif>
     @if (! empty($switchNotice))
         @include('modboard::partials.switch-notice')
     @endif
@@ -123,7 +123,7 @@
             <h2>{{ __('modboard::ui.board.empty_title') }}</h2>
             <p class="mb-muted">{{ __('modboard::ui.board.empty_text') }}</p>
             @if ($perm['manage'])
-                <x-filament::button icon="tabler-plus" wire:click="openBrowse">{{ __('modboard::ui.board.add') }}</x-filament::button>
+                <x-filament::button icon="tabler-plus" wire:click="openBrowse" x-on:click="opening = true">{{ __('modboard::ui.board.add') }}</x-filament::button>
             @endif
         </div>
     @endif

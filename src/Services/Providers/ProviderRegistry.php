@@ -24,6 +24,7 @@ class ProviderRegistry
     /** Latest file to install (see VersionSelector::best) for this loader and Minecraft version. */
     public function best(string $src, string $projectId, string $loader, string $mc, ?array $current = null): ?VersionInfo
     {
-        return VersionSelector::best($this->get($src)->versions($projectId, $loader, $mc), $current);
+        // Update checks must see a version released a minute ago, so no reused lookups here.
+        return VersionSelector::best(HttpProvider::fresh(fn () => $this->get($src)->versions($projectId, $loader, $mc)), $current);
     }
 }

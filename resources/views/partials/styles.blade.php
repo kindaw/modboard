@@ -73,10 +73,44 @@ textarea.mb-input{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:
 .mb-tile{display:flex;flex-direction:column;gap:10px;background:var(--mb-card);box-shadow:inset 0 0 0 1px var(--mb-line);border-radius:12px;padding:16px}
 .mb-clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;color:var(--mb-muted)}
 .mb-pages{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap}
+.mb-pagebar{display:flex;justify-content:flex-end;align-items:center}
+.mb-pagebar-foot{display:grid;grid-template-columns:1fr auto 1fr;gap:10px}
+.mb-pagebar-foot .mb-pages{grid-column:2}
+.mb-pagebar-foot .mb-perpage{grid-column:3;justify-self:end}
+@media (max-width:600px){.mb-pagebar-foot{display:flex;flex-wrap:wrap;justify-content:center}}
 .mb-dep{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--mb-line)}
 .mb-pulse{animation:mbp 1.2s ease-in-out infinite}
 @keyframes mbp{50%{opacity:.4}}
-.mb [x-cloak]{display:none!important}
+.mb-results:not(.mb-loading)>.mb-skel,.mb-results.mb-loading>.mb-real{display:none!important}
+.mb-sk{border-radius:6px;background:linear-gradient(90deg,var(--mb-soft) 25%,var(--mb-line) 50%,var(--mb-soft) 75%);background-size:200% 100%;animation:mbsk 1.4s ease-in-out infinite}
+@keyframes mbsk{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.mb-sk{animation:none;background:var(--mb-line)}}
+.mb-steps{display:flex;align-items:center;list-style:none;margin:0;padding:0}
+.mb-steps>li{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mb-muted);flex:none}
+.mb-steps>li.mb-steps-ln{flex:1 1 auto;height:2px;background:var(--mb-line);margin:0 8px;min-width:12px}
+.mb-steps>li.mb-steps-ln.mb-on{background:var(--mb-ok)}
+.mb-step-dot{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;box-shadow:inset 0 0 0 2px var(--mb-line)}
+.mb-step-done .mb-step-dot{background:var(--mb-ok);box-shadow:none;color:#fff}
+.mb-step-current{color:var(--mb-fg)!important;font-weight:600}
+.mb-step-current .mb-step-dot{color:var(--mb-primary);box-shadow:inset 0 0 0 2px var(--mb-primary),0 0 0 4px color-mix(in srgb,var(--mb-primary) 25%,transparent)}
+.mb-step-failed{color:var(--mb-bad-t)!important;font-weight:600}
+.mb-step-failed .mb-step-dot{background:var(--mb-bad);box-shadow:none;color:#fff}
+@media (max-width:480px){.mb-step-lbl{display:none}.mb-step-current .mb-step-lbl,.mb-step-failed .mb-step-lbl{display:inline}}
+.mb-track{flex:1;height:10px;border-radius:999px;background:var(--mb-soft);box-shadow:inset 0 0 0 1px var(--mb-line);overflow:hidden}
+.mb-track-fill{height:100%;border-radius:inherit;background:var(--mb-primary);transition:width .6s ease}
+.mb-track-fill.mb-ok{background:var(--mb-ok)}.mb-track-fill.mb-bad{background:var(--mb-bad)}
+.mb-track-fill.mb-live{background-image:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.28) 50%,transparent 70%);background-size:200% 100%;animation:mbsk 1.6s linear infinite}
+.mb-pct{font-variant-numeric:tabular-nums;font-weight:600;font-size:13px;min-width:40px;text-align:right;white-space:nowrap}
+.mb-ok-t{color:var(--mb-ok-t)}.mb-bad-t{color:var(--mb-bad-t)}
+.mb-item.mb-queued{opacity:.55}
+.mb-wait{flex-direction:column;gap:12px}.mb-wait .mb-track{flex:none}
+.mb-spin{width:18px;height:18px;flex:none;border-radius:50%;border:2px solid var(--mb-line);border-top-color:var(--mb-primary);animation:mbspin .8s linear infinite}
+@keyframes mbspin{to{transform:rotate(360deg)}}
+.mb-track-fill.mb-indet{width:35%;animation:mbind 1.3s ease-in-out infinite}
+@keyframes mbind{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+@media (prefers-reduced-motion:reduce){.mb-spin,.mb-track-fill.mb-indet{animation:none}.mb-track-fill.mb-indet{width:100%;opacity:.5}}
+@media (prefers-reduced-motion:reduce){.mb-track-fill{transition:none}.mb-track-fill.mb-live{animation:none}}
+.mb [x-cloak],.mb .mb-hide{display:none!important}
 .mb-hit-link{color:inherit;text-decoration:none}
 .mb-title.mb-hit-link:hover{text-decoration:underline;color:var(--mb-primary)}
 a.mb-ico.mb-hit-link:hover{opacity:.85}

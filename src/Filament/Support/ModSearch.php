@@ -3,6 +3,7 @@
 namespace Kindaw\Modboard\Filament\Support;
 
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Kindaw\Modboard\Exceptions\ModboardException;
 use Kindaw\Modboard\Models\ServerSettings;
@@ -24,7 +25,7 @@ class ModSearch
 
     public const SIDES = ['any', 'server', 'both', 'client'];
 
-    public const PER_PAGE = [20, 50];
+    public const PER_PAGE = [20, 30, 50, 100];
 
     /** Modrinth category ids; the label is lang ui.browse.categories.<id>. */
     public const CATEGORIES = ['adventure', 'decoration', 'library', 'optimization', 'storage', 'technology', 'utility', 'worldgen'];
@@ -55,6 +56,9 @@ class ModSearch
         $sort = in_array($f['sort'] ?? '', self::SORTS, true) ? $f['sort'] : 'relevance';
         $perIn = (int) ($f['per'] ?? 20);
         $per = in_array($perIn, self::PER_PAGE, true) ? $perIn : 20;
+        if ($src === 'cf') {
+            $per = min($per, 50); // CurseForge's largest page
+        }
         $page = max(1, (int) ($f['page'] ?? 1));
         $side = in_array($f['side'] ?? '', self::SIDES, true) ? $f['side'] : 'any';
         $category = in_array($f['category'] ?? '', self::CATEGORIES, true) ? $f['category'] : '';
@@ -144,8 +148,20 @@ class ModSearch
         return rtrim((string) config("modboard.$site.base_url"), '/');
     }
 
-    /** @return array<mixed> */
+    /**
+     * Modrinth's search takes 2-4 s from here, so a result is kept for 10 minutes: going back to Browse,
+     * or to a page seen before, is instant. Errors are not kept (they throw before anything is stored).
+     *
+     * @return array<mixed>
+     */
     private function get(string $url, PendingRequest $req, array $query, string $site): array
+    {
+        return Cache::remember('modboard:search:'.sha1($url.'?'.http_build_query($query)), 600,
+            fn () => $this->fetch($url, $req, $query, $site));
+    }
+
+    /** @return array<mixed> */
+    private function fetch(string $url, PendingRequest $req, array $query, string $site): array
     {
         try {
             $res = $req->withUserAgent((string) config('modboard.http.user_agent', 'Modboard'))

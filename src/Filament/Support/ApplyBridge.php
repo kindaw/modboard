@@ -54,10 +54,10 @@ class ApplyBridge
         }
     }
 
-    /** @return array{state: string, secondsLeft: ?int, step: ?string, message: ?string, error: ?string} */
+    /** @return array{state: string, secondsLeft: ?int, step: ?string, message: ?string, error: ?string, mode: ?string, jars: array<string, array>, failedAt: ?string} */
     public static function progress(object $server): array
     {
-        $idle = ['state' => 'idle', 'secondsLeft' => null, 'step' => null, 'message' => null, 'error' => null];
+        $idle = ['state' => 'idle', 'secondsLeft' => null, 'step' => null, 'message' => null, 'error' => null, 'mode' => null, 'jars' => [], 'failedAt' => null];
         try {
             return array_merge($idle, (array) ApplyService::progress($server));
         } catch (\Throwable $e) {
@@ -65,6 +65,35 @@ class ApplyBridge
 
             return $idle;
         }
+    }
+
+    /**
+     * The stepper and the overall bar for the Apply card. Force apply: [warn,] stop, write, start; Apply: scan, write, save.
+     * Writing jars is 60% of the bar (by the jars' own %); the other stages share the rest.
+     *
+     * @return array{steps: list<array{id: string, state: string}>, pct: int} state is done|current|failed|todo
+     */
+    public static function stages(array $p): array
+    {
+        $force = ($p['mode'] ?? null) !== null;
+        $ids = $force ? [...(($p['mode'] ?? null) === 'warn' ? ['warn'] : []), 'stop', 'write', 'start'] : ['scan', 'write', 'save'];
+        $map = ['countdown' => 'warn', 'stop' => 'stop', 'scan' => $force ? 'write' : 'scan', 'write' => 'write',
+            'delete' => 'write', 'save' => $force ? 'write' : 'save', 'start' => 'start'];
+        $state = (string) ($p['state'] ?? 'idle');
+        $step = $state === 'failed' ? ($p['failedAt'] ?? null) : ($p['step'] ?? null);
+        $cur = $state === 'done' ? count($ids) : (array_search($map[$step] ?? $ids[0], $ids, true) ?: 0);
+        $jars = is_array($p['jars'] ?? null) ? $p['jars'] : [];
+        $writeFrac = $jars ? array_sum(array_map(fn ($j) => (int) ($j['pct'] ?? 0), $jars)) / (100 * count($jars)) : 0;
+        $pct = 0.0;
+        $steps = [];
+        foreach ($ids as $k => $id) {
+            $w = $id === 'write' ? 60 : 40 / (count($ids) - 1);
+            $pct += $k < $cur ? $w : ($k === $cur && $id === 'write' ? $w * $writeFrac : 0);
+            $steps[] = ['id' => $id, 'state' => $k < $cur ? 'done' : ($k === $cur ? match ($state) {
+                'failed' => 'failed', 'cancelled' => 'todo', default => 'current' } : 'todo')];
+        }
+
+        return ['steps' => $steps, 'pct' => $state === 'done' ? 100 : (int) round($pct)];
     }
 
     public static function isBusy(array $progress): bool
@@ -114,11 +143,22 @@ class ApplyBridge
         ApplyService::startForceApply($server, (int) $user->id, $mode === 'now' ? 'now' : 'warn');
     }
 
-    /** Needs mods.manage: adopting changes the list. */
-    public static function adopt(object $server, string $filename, object $user): void
+    /**
+     * Needs mods.manage: adopting changes the list. One job for the whole batch.
+     *
+     * @param  ?list<string>  $filenames  null = rescan mods/ first, then adopt every hand-added jar
+     */
+    public static function adopt(object $server, ?array $filenames, object $user): void
     {
         self::authorize($user, $server, 'mods.manage');
-        AdoptJob::dispatch($server, $filename, (int) $user->id);
+        AdoptJob::putResult($server, ['state' => 'running']); // so the page starts polling before the worker picks it up
+        AdoptJob::dispatch($server, $filenames, (int) $user->id);
+    }
+
+    /** @return array<string, mixed> see AdoptJob::result */
+    public static function adoptResult(object $server): array
+    {
+        return AdoptJob::result($server);
     }
 
     /** Needs mods.apply. Ask a running Force apply to stop; false once the server is going down. */

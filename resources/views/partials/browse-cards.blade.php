@@ -2,10 +2,10 @@
 @php
     $cfBlocked = $bSrc === 'cf' && ! $cfAvailable;
 @endphp
-<div class="mb-stack" style="gap:24px">
+<div class="mb-stack" style="gap:24px" wire:key="mb-screen-browse">
     <div class="mb-bhead">
         <div class="mb-stack" style="gap:6px">
-            <div><x-filament::link tag="button" icon="tabler-arrow-left" wire:click="closeBrowse">{{ __('modboard::ui.browse.back') }}</x-filament::link></div>
+            <div><x-filament::link :href="$pageUrl" icon="tabler-arrow-left" wire:navigate>{{ __('modboard::ui.browse.back') }}</x-filament::link></div>
             <h1>{{ __('modboard::ui.browse.title') }}</h1>
             <p class="mb-muted">{{ __('modboard::ui.browse.showing', ['loader' => ucfirst((string) $row->loader), 'mc' => $row->mc]) }}</p>
         </div>
@@ -49,15 +49,18 @@
         @foreach ($categories as $c)
             <button type="button" class="mb-chip" aria-pressed="{{ $bCategory === $c ? 'true' : 'false' }}" wire:click="$set('bCategory', '{{ $c }}')" @disabled($bSrc === 'cf')>{{ __('modboard::ui.browse.categories.'.$c) }}</button>
         @endforeach
+        <div style="margin-left:auto">@include('modboard::partials.browse-pages')</div>
     </div>
 
-    <div wire:loading.delay wire:target="runSearch,bQ,bSrc,bSort,bSide,bCategory,bHide,bPer,goToPage" class="mb-sub mb-pulse">{{ __('modboard::ui.browse.searching') }}</div>
+    <div wire:loading.delay wire:target="runSearch,bQ,bSrc,bSort,bSide,bCategory,bHide,bPer,goToPage" class="mb-sr" role="status">{{ __('modboard::ui.browse.searching') }}</div>
 
     @if ($bError)
         <div class="mb-errbox">{{ $bError }}</div>
     @endif
 
-    <ul class="mb-bgrid">
+    <div class="mb-results{{ $bReady ? '' : ' mb-loading' }}" wire:loading.class.delay="mb-loading" wire:target="runSearch,bQ,bSrc,bSort,bSide,bCategory,bHide,bPer,goToPage" @if (! $bReady) wire:init="runSearch" @endif>
+        @include('modboard::partials.browse-skeleton', ['layout' => 'cards'])
+        <ul class="mb-bgrid mb-real">
         @forelse ($bHits as $h)
             @php
                 $icon = \Kindaw\Modboard\Filament\Support\Board::safeIcon($h['icon']);
@@ -108,7 +111,7 @@
                     @if ($h['inList'])
                         <span class="mb-badge mb-b-ok">&#10003; {{ __('modboard::ui.browse.in_list') }}</span>
                     @elseif ($perm['manage'])
-                        <x-filament::button size="sm" icon="tabler-download" wire:click="openDownload({{ \Illuminate\Support\Js::from($h['src']) }}, {{ \Illuminate\Support\Js::from($h['id']) }})" wire:loading.attr="disabled" wire:target="openDownload">
+                        <x-filament::button size="sm" icon="tabler-download" wire:click="openDownload({{ \Illuminate\Support\Js::from($h['src']) }}, {{ \Illuminate\Support\Js::from($h['id']) }})" wire:loading.attr="disabled" wire:target="openDownload({{ \Illuminate\Support\Js::from($h['src']) }}, {{ \Illuminate\Support\Js::from($h['id']) }})">
                             {{ __('modboard::ui.browse.download') }}
                         </x-filament::button>
                     @endif
@@ -120,6 +123,7 @@
             @endunless
         @endforelse
     </ul>
+    </div>
 
-    @include('modboard::partials.browse-pages')
+    @include('modboard::partials.browse-pages', ['per' => true])
 </div>

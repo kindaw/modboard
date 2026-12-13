@@ -34,6 +34,28 @@
     </x-slot>
 
     <div class="mb mb-stack">
+        {{-- While the preview or the import runs (one site lookup per mod), this replaces the dialog body. --}}
+        <div wire:loading.flex wire:target="previewImport,importNow" class="mb-wait" role="status" aria-live="polite">
+            <div class="mb-row" style="gap:10px;flex-wrap:nowrap">
+                <span class="mb-spin" aria-hidden="true"></span>
+                <strong wire:loading wire:target="previewImport">{{ __('modboard::ui.import.checking', ['count' => $importSummary['rows'] ?? 0]) }}</strong>
+                <strong wire:loading wire:target="importNow">{{ __('modboard::ui.import.adding', ['count' => $importPreview ? count($importPreview['new']) + count($importPreview['changed']) : 0]) }}</strong>
+            </div>
+            <div class="mb-track" aria-hidden="true"><div class="mb-track-fill mb-indet"></div></div>
+            <p class="mb-sub">{{ __('modboard::ui.import.wait_help') }}</p>
+            <ul class="mb-list" aria-hidden="true">
+                @for ($i = 0; $i < 5; $i++)
+                    <li class="mb-item" style="gap:12px">
+                        <div class="mb-stack mb-grow" style="gap:6px">
+                            <div class="mb-sk" style="width:{{ [45, 60, 38, 52, 41][$i] }}%;height:14px"></div>
+                            <div class="mb-sk" style="width:{{ [25, 30, 22, 28, 20][$i] }}%;height:10px"></div>
+                        </div>
+                        <div class="mb-sk" style="width:70px;height:12px"></div>
+                    </li>
+                @endfor
+            </ul>
+        </div>
+        <div class="mb-stack" wire:loading.remove wire:target="previewImport,importNow">
         @if ($importStep === 'paste')
             <p class="mb-muted">{{ __('modboard::ui.import.paste_help') }}</p>
             <div x-data="{{ \Kindaw\Modboard\Filament\Support\Clipboard::pasteData() }}" class="mb-stack">
@@ -161,6 +183,7 @@
             @endforeach
             <p class="mb-sub">{{ __('modboard::ui.import.then_apply') }}</p>
         @endif
+        </div>
     </div>
 
     <x-slot name="footer">
@@ -170,10 +193,10 @@
             @else
                 <x-filament::button color="gray" wire:click="closeImport">{{ __('modboard::ui.cancel') }}</x-filament::button>
                 @if ($importStep === 'paste')
-                    <x-filament::button wire:click="previewImport" :disabled="! $importSummary || $importError">{{ __('modboard::ui.import.preview') }}</x-filament::button>
+                    <x-filament::button wire:click="previewImport" wire:loading.attr="disabled" wire:target="previewImport" :disabled="! $importSummary || $importError">{{ __('modboard::ui.import.preview') }}</x-filament::button>
                 @elseif ($importStep === 'preview' && $importPreview)
                     <x-filament::button color="gray" wire:click="backToPaste">{{ __('modboard::ui.import.paste_again') }}</x-filament::button>
-                    <x-filament::button wire:click="importNow" wire:loading.attr="disabled" :disabled="! ($importPreview['new'] || $importPreview['changed'])">
+                    <x-filament::button wire:click="importNow" wire:loading.attr="disabled" wire:target="importNow" :disabled="! ($importPreview['new'] || $importPreview['changed'])">
                         {{ __('modboard::ui.import.import_n', ['count' => count($importPreview['new']) + count($importPreview['changed'])]) }}
                     </x-filament::button>
                 @endif
@@ -488,8 +511,9 @@
                         : trans_choice('modboard::ui.download.summary_add', $depCount, ['title' => $dl['title'], 'count' => $depCount]) }}
                     {{ __('modboard::ui.download.footer') }}
                 </span>
-                <x-filament::button color="gray" wire:click="closeDownload">{{ __('modboard::ui.cancel') }}</x-filament::button>
-                <x-filament::button icon="tabler-download" wire:click="confirmDownload" wire:loading.attr="disabled" wire:target="confirmDownload,dlVersionId" :disabled="$dl['inList'] && $dlMode === 'add'">
+                <x-filament::button color="gray" wire:click="closeDownload" x-on:click="$dispatch('close-modal', { id: 'mb-download' })">{{ __('modboard::ui.cancel') }}</x-filament::button>
+                {{-- Closes at once; the server adds in the background and shows "Added" (or the error) as a notification. --}}
+                <x-filament::button icon="tabler-download" wire:click="confirmDownload" x-on:click="$dispatch('close-modal', { id: 'mb-download' })" wire:loading.attr="disabled" wire:target="confirmDownload,dlVersionId" :disabled="$dl['inList'] && $dlMode === 'add'">
                     {{ $dlMode === 'change' ? __('modboard::ui.download.use_version') : __('modboard::ui.download.add', ['count' => $depCount + 1]) }}
                 </x-filament::button>
             </div>

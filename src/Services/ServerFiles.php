@@ -113,8 +113,9 @@ class ServerFiles
      *
      * @throws ApplyException
      */
+    /** @param ?callable(float): void $onProgress 0..1; the Wings download part is a guess (Wings reports none) */
     public function pullJar(Server $server, string $url, string $filename, ?int $expectedSize = null,
-        ?string $expectedSha1 = null, bool $overwrite = false): array
+        ?string $expectedSha1 = null, bool $overwrite = false, ?callable $onProgress = null): array
     {
         $name = self::name($filename);
         if (! self::isHttpsUrl($url)) {
@@ -123,14 +124,21 @@ class ServerFiles
         if (! $overwrite) {
             $this->refuseExisting($server, $name);
         }
-        $stat = $this->guard(fn () => $this->wingsPull($server, $url, $name), 'pull_failed', ['name' => $name]);
+        $guess = null;
+        if ($onProgress !== null) {
+            // curl calls this about once a second while Wings downloads; ease towards 70% over the expected time.
+            $start = microtime(true);
+            $expect = max(2.0, ($expectedSize ?? 5_000_000) / 4_000_000);
+            $guess = fn () => $onProgress(0.7 * (1 - exp(-(microtime(true) - $start) / $expect)));
+        }
+        $stat = $this->guard(fn () => $this->wingsPull($server, $url, $name, $guess), 'pull_failed', ['name' => $name]);
         $size = isset($stat['size']) ? (int) $stat['size'] : null;
         if ($expectedSize !== null && $size !== null && $size !== $expectedSize) {
             $this->deleteQuietly($server, $name);
             throw new ApplyException('size_mismatch', ['name' => $name, 'expected' => $expectedSize, 'got' => $size]);
         }
 
-        return $this->verify($server, $name, $expectedSize, $expectedSha1);
+        return $this->verify($server, $name, $expectedSize, $expectedSha1, self::span($onProgress, 0.7, 0.3));
     }
 
     /**
@@ -139,8 +147,9 @@ class ServerFiles
      *
      * @throws ApplyException
      */
+    /** @param ?callable(float): void $onProgress 0..1: upload, then the read-back check */
     public function writeJar(Server $server, string $filename, string $localPath, ?string $expectedSha1 = null,
-        bool $overwrite = false): void
+        bool $overwrite = false, ?callable $onProgress = null): void
     {
         $name = self::name($filename);
         if (! is_file($localPath) || ! is_readable($localPath)) {
@@ -151,8 +160,10 @@ class ServerFiles
         if (! $overwrite) {
             $this->refuseExisting($server, $name);
         }
-        $this->guard(fn () => $this->wingsWrite($server, $name, $localPath), 'write_failed', ['name' => $name]);
-        $this->verify($server, $name, $size, $sha1);
+        $up = self::span($onProgress, 0, 0.7);
+        $this->guard(fn () => $this->wingsWrite($server, $name, $localPath,
+            $up === null ? null : fn ($dlTotal, $dlNow, $ulTotal, $ulNow) => $size > 0 && $up($ulNow / $size)), 'write_failed', ['name' => $name]);
+        $this->verify($server, $name, $size, $sha1, self::span($onProgress, 0.7, 0.3));
     }
 
     /**
@@ -161,12 +172,18 @@ class ServerFiles
      *
      * @throws ApplyException
      */
-    public function readJarToTemp(Server $server, string $filename): string
+    public function readJarToTemp(Server $server, string $filename, ?callable $onProgress = null, ?int $size = null): string
     {
         $name = self::name($filename);
         $tmp = self::tempFile();
+        $read = $onProgress === null ? null : function ($dlTotal, $dlNow) use ($onProgress, $size) {
+            $total = $size ?: $dlTotal;
+            if ($total > 0) {
+                $onProgress($dlNow / $total);
+            }
+        };
         try {
-            $this->guard(fn () => $this->wingsRead($server, $name, $tmp), 'read_failed', ['name' => $name]);
+            $this->guard(fn () => $this->wingsRead($server, $name, $tmp, $read), 'read_failed', ['name' => $name]);
         } catch (\Throwable $e) {
             @unlink($tmp);
             throw $e;
@@ -219,10 +236,10 @@ class ServerFiles
     // ------------------------------------------------------------------ checks
 
     /** @return array{name: string, size: int, sha1: string} */
-    private function verify(Server $server, string $name, ?int $expectedSize, ?string $expectedSha1): array
+    private function verify(Server $server, string $name, ?int $expectedSize, ?string $expectedSha1, ?callable $onProgress = null): array
     {
         try {
-            $tmp = $this->readJarToTemp($server, $name);
+            $tmp = $this->readJarToTemp($server, $name, $onProgress, $expectedSize);
         } catch (ApplyException $e) {
             // Can't check it, so don't leave it there.
             $this->deleteQuietly($server, $name);
@@ -315,9 +332,17 @@ class ServerFiles
      *
      * @return array<string, mixed> Wings' stat of the written file
      */
-    protected function wingsPull(Server $server, string $url, string $name): array
+    /** Maps a 0..1 callback onto [$from, $from + $width], clamped. */
+    private static function span(?callable $p, float $from, float $width): ?callable
+    {
+        return $p === null ? null : fn (float $f) => $p($from + $width * max(0.0, min(1.0, $f)));
+    }
+
+    /** @param ?callable $progress Guzzle progress callback */
+    protected function wingsPull(Server $server, string $url, string $name, ?callable $progress = null): array
     {
         $response = $this->repo($server)->getHttpClient()
+            ->withOptions($progress === null ? [] : ['progress' => $progress])
             ->timeout(self::PULL_TIMEOUT)
             ->post("/api/servers/{$server->uuid}/files/pull", [
                 'url' => $url,
@@ -333,7 +358,7 @@ class ServerFiles
     }
 
     /** Streamed write: the jar is never held in PHP memory (docs/spike.md item 3). */
-    protected function wingsWrite(Server $server, string $name, string $localPath): void
+    protected function wingsWrite(Server $server, string $name, string $localPath, ?callable $progress = null): void
     {
         $fh = fopen($localPath, 'rb');
         if ($fh === false) {
@@ -341,6 +366,7 @@ class ServerFiles
         }
         $this->repo($server)->getHttpClient()
             ->timeout(self::STREAM_TIMEOUT)
+            ->withOptions($progress === null ? [] : ['progress' => $progress])
             ->withQueryParameters(['file' => self::DIR.'/'.$name])
             ->withBody(Utils::streamFor($fh), 'application/octet-stream')
             ->post("/api/servers/{$server->uuid}/files/write")
@@ -348,11 +374,11 @@ class ServerFiles
     }
 
     /** Streamed read into $sinkPath (never getContent(), which holds the whole file in memory). */
-    protected function wingsRead(Server $server, string $name, string $sinkPath): void
+    protected function wingsRead(Server $server, string $name, string $sinkPath, ?callable $progress = null): void
     {
         $this->repo($server)->getHttpClient()
             ->timeout(self::STREAM_TIMEOUT)
-            ->withOptions(['sink' => $sinkPath])
+            ->withOptions(['sink' => $sinkPath] + ($progress === null ? [] : ['progress' => $progress]))
             ->get("/api/servers/{$server->uuid}/files/contents", ['file' => self::DIR.'/'.$name])
             ->throw();
     }

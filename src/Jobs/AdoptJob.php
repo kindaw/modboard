@@ -25,7 +25,7 @@ use Kindaw\Modboard\Services\ServerFiles;
 use Kindaw\Modboard\Support\Slug;
 
 /**
- * Adopt a jar that was added by hand (🟪): copy it from the server, look it up by sha1 on Modrinth, then
+ * Adopt jars that were added by hand, one after another under one lock (🟪): copy it from the server, look it up by sha1 on Modrinth, then
  * by fingerprint on CurseForge, and add it to the list as a PINNED entry (a Modrinth/CurseForge mod with
  * its required dependencies, or an own "local" jar), so Update all leaves it alone until the user unpins it. The file name on the server is kept, and the file
  * counts as applied, so the next Apply leaves it alone. The jar is kept in the JarCache.
@@ -40,16 +40,18 @@ class AdoptJob implements ShouldQueue
 
     public int $timeout = 900;
 
-    public function __construct(public Server $server, public string $filename, public int $userId) {}
+    /** @param ?list<string> $filenames null = rescan mods/ first, then adopt every hand-added jar */
+    public function __construct(public Server $server, public ?array $filenames, public int $userId) {}
 
     public function handle(ServerFiles $files, JarCache $cache, Identifier $identifier, ModService $mods, JarInspector $inspector): void
     {
         $server = $this->server;
-        self::putResult($server, ['state' => 'running', 'filename' => $this->filename]);
+        self::putResult($server, ['state' => 'running']);
         $lock = Cache::lock(ApplyService::lockKey($server), 900);
         $locked = false;
+        $failed = [];
+        $warn = [];
         try {
-            $name = ServerFiles::name($this->filename);
             $settings = ServerSettings::query()->where('server_id', $server->id)->first();
             if ($settings === null || ! in_array($settings->loader, ServerSettings::LOADERS, true) || ! $settings->mc) {
                 throw new ModboardException('server_not_set_up');
@@ -60,56 +62,25 @@ class AdoptJob implements ShouldQueue
             } catch (LockTimeoutException) {
                 throw new ApplyException('busy');
             }
-
-            $tmp = $files->readJarToTemp($server, $name);
-            try {
-                $sha1 = (string) sha1_file($tmp);
-                $size = (int) filesize($tmp);
-                $inspector->inspect($tmp); // throws jar_invalid for anything that is not a jar
-                $cache->put($tmp);
-            } finally {
-                @unlink($tmp);
+            if ($this->filenames === null) {
+                ScanService::scan($server);
             }
-            $ident = $identifier->identify([['name' => $name, 'sha1' => $sha1, 'path' => $cache->path($sha1)]],
-                (string) $settings->loader)[$sha1];
-
-            [$mod, $report] = $mods->locked($settings, function () use ($settings, $mods, $ident, $name, $sha1, $size) {
-                $list = ModList::load($settings);
-                $report = ModService::emptyReport();
-                if (in_array($ident['kind'], ['mr', 'cf'], true)) {
-                    $v = $ident['version'];
-                    $seen = [];
-                    // Adopted mods are pinned (Update all skips them); an entry already in the list keeps the user's choice.
-                    $pinned = ($list->get($v->src.':'.$v->projectId)?->pinned) ?? true;
-                    $key = $mods->install($list, $v->src, $v->projectId, $v->versionId, false, (bool) $pinned, $seen, $report);
-                    $m = $list->find($key);
-                    $m->filename = $name; // keep the server's file name, so the jar is not written again
-                    $m->is_dep = false;
-                    $m->side_jar = self::jarSide($ident['info']);
-                } else {
-                    $m = self::localMod($list, $name, $sha1, $size, $ident['info']);
-                    $list->put($m);
+            $names = $this->filenames ?? array_column(ScanService::plan($server)['purple'], 'filename');
+            foreach (array_values($names) as $i => $filename) {
+                self::putResult($server, ['state' => 'running', 'filename' => $filename, 'done' => $i, 'total' => count($names), 'failed' => $failed]);
+                try {
+                    $warn = array_merge($warn, $this->adoptOne($server, $settings, (string) $filename, $files, $cache, $identifier, $mods, $inspector));
+                } catch (ModboardException $e) {
+                    $failed[] = ['filename' => $filename, 'error' => $e->getMessage()];
+                } catch (\Throwable $e) {
+                    // One bad jar must not stop the rest of the batch.
+                    report($e);
+                    $failed[] = ['filename' => $filename, 'error' => (string) __('modboard::apply.errors.job_failed')];
                 }
-                if (JarInspector::wrongLoader($ident['info'], $list->loader())) {
-                    $report['warn'][] = (string) __('modboard::apply.adopt.wrong_loader',
-                        ['name' => $name, 'jar' => $ident['info']['loader'], 'loader' => $list->loader()]);
-                }
-                $mods->commit($list, (string) __('modboard::apply.history.adopt', ['name' => $name]), $this->userId);
-
-                return [$m, $report];
-            });
-
-            $state = ScanService::state($server);
-            $applied = $state->applied ?? [];
-            $applied[$name] = ['key' => $mod->key, 'sha1' => $sha1, 'size' => $size, 'version' => $mod->version, 'title' => $mod->title];
-            $state->applied = $applied;
-            $state->remove_on_apply = array_values(array_diff($state->remove_on_apply ?? [], [$name]));
-            $state->save();
-
-            self::putResult($server, ['state' => 'done', 'filename' => $name, 'kind' => $ident['kind'],
-                'title' => $mod->title, 'key' => $mod->key, 'warn' => $report['warn']]);
+            }
+            self::putResult($server, ['state' => 'done', 'done' => count($names) - count($failed), 'total' => count($names), 'failed' => $failed, 'warn' => $warn]);
         } catch (ModboardException $e) {
-            self::putResult($server, ['state' => 'failed', 'filename' => $this->filename, 'error' => $e->getMessage()]);
+            self::putResult($server, ['state' => 'failed', 'failed' => $failed, 'error' => $e->getMessage()]);
         } finally {
             if ($locked) {
                 $lock->release();
@@ -117,15 +88,67 @@ class AdoptJob implements ShouldQueue
         }
     }
 
+    /** @return list<string> warnings */
+    private function adoptOne(Server $server, ServerSettings $settings, string $filename, ServerFiles $files, JarCache $cache, Identifier $identifier, ModService $mods, JarInspector $inspector): array
+    {
+        $name = ServerFiles::name($filename);
+        $tmp = $files->readJarToTemp($server, $name);
+        try {
+            $sha1 = (string) sha1_file($tmp);
+            $size = (int) filesize($tmp);
+            $inspector->inspect($tmp); // throws jar_invalid for anything that is not a jar
+            $cache->put($tmp);
+        } finally {
+            @unlink($tmp);
+        }
+        $ident = $identifier->identify([['name' => $name, 'sha1' => $sha1, 'path' => $cache->path($sha1)]],
+            (string) $settings->loader)[$sha1];
+
+        [$mod, $report] = $mods->locked($settings, function () use ($mods, $ident, $name, $sha1, $size, $settings) {
+            $list = ModList::load($settings);
+            $report = ModService::emptyReport();
+            if (in_array($ident['kind'], ['mr', 'cf'], true)) {
+                $v = $ident['version'];
+                $seen = [];
+                // Adopted mods are pinned (Update all skips them); an entry already in the list keeps the user's choice.
+                $pinned = ($list->get($v->src.':'.$v->projectId)?->pinned) ?? true;
+                $key = $mods->install($list, $v->src, $v->projectId, $v->versionId, false, (bool) $pinned, $seen, $report);
+                $m = $list->find($key);
+                $m->filename = $name; // keep the server's file name, so the jar is not written again
+                $m->is_dep = false;
+                $m->side_jar = self::jarSide($ident['info']);
+            } else {
+                $m = self::localMod($list, $name, $sha1, $size, $ident['info']);
+                $list->put($m);
+            }
+            if (JarInspector::wrongLoader($ident['info'], $list->loader())) {
+                $report['warn'][] = (string) __('modboard::apply.adopt.wrong_loader',
+                    ['name' => $name, 'jar' => $ident['info']['loader'], 'loader' => $list->loader()]);
+            }
+            $mods->commit($list, (string) __('modboard::apply.history.adopt', ['name' => $name]), $this->userId);
+
+            return [$m, $report];
+        });
+
+        $state = ScanService::state($server);
+        $applied = $state->applied ?? [];
+        $applied[$name] = ['key' => $mod->key, 'sha1' => $sha1, 'size' => $size, 'version' => $mod->version, 'title' => $mod->title];
+        $state->applied = $applied;
+        $state->remove_on_apply = array_values(array_diff($state->remove_on_apply ?? [], [$name]));
+        $state->save();
+
+        return $report['warn'];
+    }
+
     public function failed(?\Throwable $e): void
     {
-        self::putResult($this->server, ['state' => 'failed', 'filename' => $this->filename,
+        self::putResult($this->server, ['state' => 'failed',
             'error' => $e instanceof ModboardException ? $e->getMessage() : (string) __('modboard::apply.errors.job_failed')]);
     }
 
     /**
-     * @return array{state: string, filename: ?string, kind: ?string, title: ?string, key: ?string, warn: list<string>, error: ?string, at: ?string}
-     *         state is idle|running|done|failed; kind is mr|cf|local
+     * @return array{state: string, filename: ?string, done: int, total: int, failed: list<array{filename: string, error: string}>, warn: list<string>, error: ?string, at: ?string}
+     *         state is idle|running|done|failed; filename is the jar being looked up
      */
     public static function result(Server $server): array
     {
@@ -186,11 +209,11 @@ class AdoptJob implements ShouldQueue
 
     private static function blank(): array
     {
-        return ['state' => 'idle', 'filename' => null, 'kind' => null, 'title' => null, 'key' => null, 'warn' => [], 'error' => null, 'at' => null];
+        return ['state' => 'idle', 'filename' => null, 'done' => 0, 'total' => 0, 'failed' => [], 'warn' => [], 'error' => null, 'at' => null];
     }
 
     /** @param array<string, mixed> $r */
-    private static function putResult(Server $server, array $r): void
+    public static function putResult(Server $server, array $r): void
     {
         Cache::put('modboard:adopt:'.$server->id, array_merge(self::blank(), $r, ['at' => now()->toIso8601String()]), 86400);
     }
