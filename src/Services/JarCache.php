@@ -2,9 +2,12 @@
 
 namespace Kindaw\Modboard\Services;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Kindaw\Modboard\Exceptions\ApplyException;
 use Kindaw\Modboard\Models\Jar;
+use Kindaw\Modboard\Models\Mod;
+use Kindaw\Modboard\Models\Snapshot;
 
 /**
  * Jars kept on the panel: storage/app/<modboard.cache_path>/<sha1>.jar, one row each in mm_jars.
@@ -56,12 +59,49 @@ class JarCache
             }
         }
 
-        return Jar::query()->updateOrCreate(['sha1' => $sha1], [
+        $jar = Jar::query()->updateOrCreate(['sha1' => $sha1], [
             'size' => $size,
             'path' => trim((string) config('modboard.cache_path', 'modboard/cache'), '/').'/'.$sha1.'.jar',
             'source_url' => $sourceUrl,
             'last_used_at' => now(),
         ]);
+        $this->prune();
+
+        return $jar;
+    }
+
+    /**
+     * Once a day, after a cache write: delete jars that no Mod row and no Snapshot (of any server, so rollback can still
+     * bring a list back) names by sha1, and that were neither written nor used for 7 days. Never fails the write.
+     * Nothing else reads a cached jar: Apply takes the sha1 from a Mod row; ServerState only holds sha1s of files on Wings.
+     */
+    private function prune(): void
+    {
+        try {
+            if (! Cache::add('modboard:jar-prune', true, 86400)) {
+                return;
+            }
+            $cutoff = now()->subDays(7);
+            foreach (glob($this->dir().'/*.jar') ?: [] as $file) {
+                $sha1 = basename($file, '.jar');
+                if (! preg_match('/^[0-9a-f]{40}$/', $sha1) || filemtime($file) > $cutoff->getTimestamp()) {
+                    continue;
+                }
+                $row = Jar::query()->find($sha1);
+                if ($row?->last_used_at !== null && $row->last_used_at->gt($cutoff)) {
+                    continue;
+                }
+                if (Mod::query()->whereRaw('lower(sha1) = ?', [$sha1])->exists()
+                    || Snapshot::query()->whereRaw('lower(data) like ?', ['%'.$sha1.'%'])->exists()) {
+                    continue;
+                }
+                if (@unlink($file)) {
+                    $row?->delete();
+                }
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     public function touch(string $sha1): void

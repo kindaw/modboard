@@ -25,6 +25,7 @@ class PackwizExporter
 
         $files = [];
         $skipped = [];
+        $taken = []; // lower-cased file names in use: sanitising can make two slugs the same
         foreach ($mods as $m) {
             if ($m->disabled) {
                 continue;
@@ -39,7 +40,12 @@ class PackwizExporter
 
                 continue;
             }
-            $files['mods/'.preg_replace('/[^A-Za-z0-9._-]/', '-', $m->slug ?: $m->remote_id).'.pw.toml'] = $toml;
+            $base = preg_replace('/[^A-Za-z0-9._-]/', '-', (string) ($m->slug ?: $m->remote_id)) ?: 'mod';
+            for ($name = $base, $n = 2; isset($taken[strtolower($name)]); $n++) {
+                $name = $base.'-'.$n; // sorted by key, so the same mod always gets the same name
+            }
+            $taken[strtolower($name)] = true;
+            $files['mods/'.$name.'.pw.toml'] = $toml;
         }
 
         $index = "hash-format = \"sha256\"\n";
@@ -83,6 +89,7 @@ class PackwizExporter
     /** A TOML basic string. */
     private static function s(string $v): string
     {
-        return json_encode($v, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        // json leaves DEL raw, TOML does not allow it; bad UTF-8 becomes U+FFFD instead of an exception.
+        return str_replace("\x7f", '\u007f', json_encode($v, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR));
     }
 }

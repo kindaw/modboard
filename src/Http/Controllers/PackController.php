@@ -6,7 +6,7 @@ use Illuminate\Http\Response;
 use Kindaw\Modboard\Models\Mod;
 use Kindaw\Modboard\Models\ServerSettings;
 use Kindaw\Modboard\Services\PackwizExporter;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use ZipArchive;
 
 /**
@@ -24,28 +24,33 @@ class PackController
         return response($files[$path] ?? abort(404), 200, ['Content-Type' => 'text/plain; charset=utf-8'] + self::HEADERS);
     }
 
-    public function zip(string $token, PackwizExporter $exporter): StreamedResponse
+    public function zip(string $token, PackwizExporter $exporter): Response
     {
         $files = $this->files($token, $exporter);
         $tmp = tempnam(sys_get_temp_dir(), 'mbz');
-        $zip = new ZipArchive;
-        abort_unless($zip->open($tmp, ZipArchive::OVERWRITE) === true, 500);
-        foreach ($files as $name => $body) {
-            $zip->addFromString($name, $body);
-        }
-        $zip->close();
-
-        return response()->streamDownload(function () use ($tmp) {
-            readfile($tmp);
+        try { // read into memory (a pack is small) so no temp file outlives the request, even on HEAD or an aborted client
+            $zip = new ZipArchive;
+            abort_unless($zip->open($tmp, ZipArchive::OVERWRITE) === true, 500);
+            foreach ($files as $name => $body) {
+                $zip->addFromString($name, $body);
+            }
+            $zip->close();
+            $zipped = (string) file_get_contents($tmp);
+        } finally {
             @unlink($tmp);
-        }, 'modboard-pack.zip', ['Content-Type' => 'application/zip'] + self::HEADERS);
+        }
+
+        return response($zipped, 200, [
+            'Content-Type' => 'application/zip',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, 'modboard-pack.zip'),
+        ] + self::HEADERS);
     }
 
     /** @return array<string, string> */
     private function files(string $token, PackwizExporter $exporter): array
     {
         $row = ServerSettings::query()->where('pack_token', $token)->first();
-        abort_if($row === null || ! $row->loader || ! $row->mc, 404);
+        abort_if($row === null || $row->enabled === false || ! $row->loader || ! $row->mc, 404);
         $name = (string) ($row->server?->name ?? 'Modboard pack');
 
         return $exporter->build($row, $name, Mod::query()->where('server_id', $row->server_id)->get(), clientOnly: true)['files'];

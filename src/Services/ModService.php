@@ -345,6 +345,7 @@ class ModService
         if (! $v->sha1) {
             throw new ModboardException('no_sha1', ['title' => $meta->title]);
         }
+        ServerFiles::name($v->filename); // the name Apply will write to mods/: refuse a bad one now, not at Apply
         $key = $v->key();
         $keepJar = $prev !== null && $prev->sha1 === $v->sha1 ? $prev->side_jar : null;
         $m = $prev ?? new Mod(['key' => $key]);

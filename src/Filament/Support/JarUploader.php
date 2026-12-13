@@ -3,9 +3,9 @@
 namespace Kindaw\Modboard\Filament\Support;
 
 use Kindaw\Modboard\Exceptions\ModboardException;
-use Kindaw\Modboard\Models\Jar;
 use Kindaw\Modboard\Models\Mod;
 use Kindaw\Modboard\Models\ServerSettings;
+use Kindaw\Modboard\Services\JarCache;
 use Kindaw\Modboard\Services\JarInspector;
 use Kindaw\Modboard\Services\ModList;
 use Kindaw\Modboard\Services\ModService;
@@ -18,7 +18,7 @@ use Kindaw\Modboard\Support\Slug;
  */
 class JarUploader
 {
-    public function __construct(private readonly JarInspector $inspector, private readonly ModService $mods) {}
+    public function __construct(private readonly JarInspector $inspector, private readonly ModService $mods, private readonly JarCache $cache) {}
 
     /**
      * @return array{title: string, wrongLoader: bool}
@@ -52,17 +52,7 @@ class JarUploader
                         'where' => __('modboard::strings.source.'.$other->src)]);
                 }
             }
-            $dir = storage_path('app/'.trim((string) config('modboard.cache_path', 'modboard/cache'), '/'));
-            if (! is_dir($dir) && ! @mkdir($dir, 0775, true) && ! is_dir($dir)) {
-                throw new ModboardException('jar_unreadable', ['name' => $name]);
-            }
-            $dest = $dir.'/'.$sha1.'.jar';
-            if (! is_file($dest) && ! copy($tmpPath, $dest)) {
-                throw new ModboardException('jar_unreadable', ['name' => $name]);
-            }
-            Jar::query()->updateOrCreate(['sha1' => $sha1], [
-                'size' => $size, 'path' => trim((string) config('modboard.cache_path', 'modboard/cache'), '/').'/'.$sha1.'.jar', 'source_url' => null, 'last_used_at' => now(),
-            ]);
+            $this->cache->put($tmpPath);
             $title = trim((string) ($info['name'] ?? '')) !== '' ? (string) $info['name'] : preg_replace('/\.jar$/i', '', $name);
             $m = new Mod([
                 'key' => $key, 'src' => 'local', 'remote_id' => $sha1,

@@ -13,9 +13,18 @@ use Kindaw\Modboard\Exceptions\ModboardException;
  */
 class GitHubPusher
 {
-    public const REPO_RE = '/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/';
+    public const REPO_RE = '/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/D';
 
-    public const BRANCH_RE = '/^[A-Za-z0-9._\/-]{1,100}$/';
+    public const BRANCH_RE = '/^[A-Za-z0-9._\/-]{1,100}$/D';
+
+    /**
+     * Is this a repo ("owner/name") or branch GitHub can mean: the pattern, no "." or ".." or empty segment (they would
+     * walk out of the API path the token is sent to). The one check for typed and for saved values.
+     */
+    public static function valid(string $pattern, string $value): bool
+    {
+        return preg_match($pattern, $value) === 1 && ! array_intersect(explode('/', $value), ['', '.', '..']);
+    }
 
     /** "owner/name" from what the user pasted: a github.com link (https, with .git, /tree/…) or git@github.com:owner/name.git. */
     public static function repoFromInput(string $input): string
@@ -29,6 +38,7 @@ class GitHubPusher
     /** What the token can do on the repo; throws ModboardException when it can't push. */
     public function test(string $repo, string $token): void
     {
+        $this->assertValid($repo);
         $r = $this->http($token)->get("repos/$repo");
         $this->check($r);
         // Fine-grained tokens may send no permissions field; then the push itself will say.
@@ -43,6 +53,7 @@ class GitHubPusher
      */
     public function push(string $repo, string $branch, string $token, array $files, string $message): ?string
     {
+        $this->assertValid($repo, $branch);
         $http = $this->http($token);
         $ref = $http->get("repos/$repo/git/ref/heads/".$this->path($branch));
         if ($ref->status() === 409) {
@@ -89,6 +100,13 @@ class GitHubPusher
     {
         return Http::baseUrl('https://api.github.com/')->withToken($token)->timeout(20)
             ->withHeaders(['Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => '2022-11-28', 'User-Agent' => 'modboard']);
+    }
+
+    private function assertValid(string $repo, string $branch = 'main'): void
+    {
+        if (! self::valid(self::REPO_RE, $repo) || ! self::valid(self::BRANCH_RE, $branch)) {
+            throw new ModboardException('modboard::ui.github.err_format');
+        }
     }
 
     private function path(string $branch): string

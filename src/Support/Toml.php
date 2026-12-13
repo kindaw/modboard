@@ -133,7 +133,7 @@ class Toml
     }
 
     /** @return list<string> */
-    private function keyPath(): array
+    private function keyPath(int $depth = 0): array
     {
         $parts = [];
         while (true) {
@@ -155,6 +155,9 @@ class Toml
             }
             $this->skipSpace();
             if (($this->s[$this->i] ?? '') === '.') {
+                if (++$depth > self::MAX_DEPTH) { // a dotted key nests like an inline table, and sits inside the one that holds it
+                    $this->fail('nested too deeply');
+                }
                 $this->i++;
 
                 continue;
@@ -364,7 +367,7 @@ class Toml
             return $out;
         }
         while (true) {
-            $path = $this->keyPath();
+            $path = $this->keyPath($depth);
             $this->skipSpace();
             $this->expect('=');
             $this->skipSpace();

@@ -136,7 +136,7 @@ class JarInspector
             return null;
         }
         // Cap the decompressed length too, in case the header lies about the size.
-        $data = $zip->getFromName($name, $max + 1);
+        $data = @$zip->getFromName($name, $max + 1); // a bad CRC warns (the panel turns that into an exception) and returns false
         if ($data === false || strlen($data) > $max) {
             return null;
         }

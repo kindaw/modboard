@@ -8,8 +8,8 @@ use Kindaw\Modboard\Exceptions\ModboardException;
 
 /**
  * Downloads a jar from a link the user pasted (direct link, GitHub file/release, Google Drive share link) into a temp file.
- * https only. Every hop (redirects are followed by hand) must resolve to a public address, and the size is capped.
- * shortcut: DNS is resolved once for the check and again by curl (rebinding window), upgrade to CURLOPT_RESOLVE if needed.
+ * https only. Every hop (redirects are followed by hand) must resolve to public IPv4 addresses, which curl is then
+ * pinned to (CURLOPT_RESOLVE, IPv4 only), and the size is capped.
  */
 class LinkFetcher
 {
@@ -40,10 +40,12 @@ class LinkFetcher
         $tmp = tempnam(sys_get_temp_dir(), 'mbl');
         try {
             for ($hop = 0; $hop < 6; $hop++) {
-                $this->assertPublic($url);
+                $ips = $this->assertPublic($url);
+                $host = strtolower((string) parse_url($url, PHP_URL_HOST));
                 try {
                     $r = Http::withOptions([
-                        'allow_redirects' => false, 'sink' => $tmp,
+                        'allow_redirects' => false, 'sink' => $tmp, 'force_ip_resolve' => 'v4',
+                        'curl' => [CURLOPT_RESOLVE => [$host.':443:'.implode(',', $ips)]],
                         'progress' => function ($total, $got) use ($max) { // abort a stream that outgrows the cap
                             if ($got > $max) {
                                 throw new \RuntimeException('too big');
@@ -100,10 +102,20 @@ class LinkFetcher
         return 'https://'.$p['host'].(str_starts_with($location, '/') ? '' : '/').$location;
     }
 
-    private function assertPublic(string $url): void
+    /**
+     * @return list<string> the IPv4 addresses of the host, all public: curl is pinned to them
+     *
+     * @throws ModboardException
+     */
+    private function assertPublic(string $url): array
     {
         $p = parse_url($url);
         if (($p['scheme'] ?? '') !== 'https' || empty($p['host']) || isset($p['user']) || (isset($p['port']) && $p['port'] !== 443)) {
+            throw new ModboardException('link_invalid');
+        }
+        // curl rewrites hosts like 0x7f.1 or 2130706433 itself, past the pin: only a plain IPv4 or a name ending in a letter.
+        $host = rtrim($p['host'], '.');
+        if (! filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && ! preg_match('/(?:^|\.)[a-z][^.]*$/i', $host)) {
             throw new ModboardException('link_invalid');
         }
         $ips = gethostbynamel($p['host']) ?: [];
@@ -111,9 +123,12 @@ class LinkFetcher
             throw new ModboardException('link_failed');
         }
         foreach ($ips as $ip) {
-            if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            // The global-range flag leaves multicast open; everything from 0xE0000000 up (224/4 and above) is multicast, reserved or broadcast.
+            if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE | FILTER_FLAG_GLOBAL_RANGE) || ip2long($ip) >= 0xE0000000) {
                 throw new ModboardException('link_invalid');
             }
         }
+
+        return $ips;
     }
 }

@@ -21,6 +21,9 @@ trait HasGithub
 
     public function mountGithub(): void
     {
+        if (! $this->userCan('mods.sync')) { // mods.view opens the page but must not see the repo
+            return;
+        }
         $row = $this->row();
         $this->ghRepo = (string) $row->github_repo;
         $this->ghBranch = (string) ($row->github_branch ?: 'main');
@@ -32,7 +35,7 @@ trait HasGithub
         $repo = GitHubPusher::repoFromInput($this->ghRepo);
         $this->ghRepo = $repo;
         $branch = trim($this->ghBranch) ?: 'main';
-        if (! preg_match(GitHubPusher::REPO_RE, $repo) || ! preg_match(GitHubPusher::BRANCH_RE, $branch)) {
+        if (! GitHubPusher::valid(GitHubPusher::REPO_RE, $repo) || ! GitHubPusher::valid(GitHubPusher::BRANCH_RE, $branch)) {
             $this->notify(__('modboard::ui.github.err_format'), 'danger');
 
             return;
