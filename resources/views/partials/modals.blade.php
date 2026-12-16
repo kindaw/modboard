@@ -225,7 +225,6 @@
     <x-slot name="footer">
         <div class="mb-row" style="justify-content:flex-end">
             <x-filament::button color="gray" x-on:click="$dispatch('close-modal', { id: 'mb-upload' })">{{ __('modboard::ui.cancel') }}</x-filament::button>
-            <x-filament::button wire:click="uploadJar" wire:loading.attr="disabled" wire:target="uploadJar,jarFile" :disabled="! $jarFile">{{ __('modboard::ui.upload.add') }}</x-filament::button>
         </div>
     </x-slot>
 </x-filament::modal>

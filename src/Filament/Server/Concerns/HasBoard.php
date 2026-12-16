@@ -205,6 +205,12 @@ trait HasBoard
     }
 
     /** Own jar: validated, stored in the jar cache and added as a local mod. Applied to the server on Apply. */
+    /** Picking a file adds it as soon as the upload finishes (no extra button), like "add from link". */
+    public function updatedJarFile(): void
+    {
+        $this->uploadJar();
+    }
+
     public function uploadJar(): void
     {
         $this->allow('mods.manage');

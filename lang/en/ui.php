@@ -106,7 +106,6 @@ return [
         'help' => 'For private jars or downloads a mod site blocks. The jar is checked and kept on the panel, then written to the server on Apply.',
         'file' => 'Jar file',
         'uploading' => 'Uploading…',
-        'add' => 'Add to list',
         'link_title' => 'Or add from a link',
         'link_help' => 'A direct .jar link, a GitHub file or release link, or a Google Drive share link (set to anyone with the link). The panel downloads it and adds it like an upload.',
         'link_add' => 'Add from link',
