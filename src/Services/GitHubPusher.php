@@ -88,11 +88,13 @@ class GitHubPusher
             $tree[] = ['path' => $path, 'mode' => '100644', 'type' => 'blob', 'content' => $content];
         }
         foreach ($jars as $path => $local) {
-            $bytes = (string) file_get_contents($local);
-            $sha = sha1('blob '.strlen($bytes)."\0".$bytes); // git's blob id: unchanged jars are not sent again
+            // git's blob id, hashed from the file: unchanged jars are not sent again
+            $ctx = hash_init('sha1');
+            hash_update($ctx, 'blob '.filesize($local)."\0");
+            hash_update_file($ctx, $local);
+            $sha = hash_final($ctx);
             if (($oldSha[$path] ?? '') !== $sha) {
-                $blob = $http->timeout(180)->post("repos/$repo/git/blobs", ['content' => base64_encode($bytes), 'encoding' => 'base64']);
-                unset($bytes);
+                $blob = $this->http($token)->timeout(600)->withBody($this->blobBody($local))->post("repos/$repo/git/blobs");
                 $this->check($blob);
                 $sha = (string) $blob->json('sha');
             }
@@ -117,6 +119,25 @@ class GitHubPusher
         $this->check($http->patch("repos/$repo/git/refs/heads/".$this->path($branch), ['sha' => $sha]));
 
         return $sha;
+    }
+
+    /** {"encoding":"base64","content":"…"} for a file, base64-encoded on the fly into a temp stream, so a big jar never sits in memory. */
+    private function blobBody(string $local): \Psr\Http\Message\StreamInterface
+    {
+        $out = fopen('php://temp', 'w+b');
+        $in = fopen($local, 'rb');
+        if ($out === false || $in === false) {
+            throw new ModboardException('modboard::ui.github.err_github', ['status' => 0, 'detail' => 'jar unreadable']);
+        }
+        fwrite($out, '{"encoding":"base64","content":"');
+        $filter = stream_filter_append($out, 'convert.base64-encode', STREAM_FILTER_WRITE);
+        stream_copy_to_stream($in, $out);
+        stream_filter_remove($filter); // flushes the last base64 block
+        fclose($in);
+        fwrite($out, '"}');
+        rewind($out);
+
+        return \GuzzleHttp\Psr7\Utils::streamFor($out);
     }
 
     private function http(string $token): PendingRequest

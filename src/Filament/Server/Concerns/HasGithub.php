@@ -150,8 +150,7 @@ trait HasGithub
     {
         $mods = Mod::query()->where('server_id', $row->server_id)->get();
         $cache = app(JarCache::class);
-        // shortcut: whole jar is read and base64-encoded in PHP memory (128M fpm limit), so cap it; stream the blob if bigger own jars are needed.
-        $max = 20 * 1024 * 1024;
+        $max = 100 * 1024 * 1024; // GitHub refuses files over 100 MB
         $base = 'https://raw.githubusercontent.com/'.$row->github_repo.'/'.($row->github_branch ?: 'main').'/';
         $urls = $paths = [];
         foreach ($mods as $m) {

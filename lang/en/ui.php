@@ -454,7 +454,7 @@ return [
         'clear_token' => 'Remove token',
         'push' => 'Push to GitHub',
         'push_help' => ':count mods in the pack. Server-only and disabled mods are left out.',
-        'skipped' => 'Left out (own jars missing from the panel cache or over 20 MB): :list',
+        'skipped' => 'Left out (own jars missing from the panel cache or over 100 MB, the GitHub limit): :list',
         'jars' => 'Your own jars are uploaded to the repo (jars/) so players get them: :list',
         'jars_confirm' => 'This uploads these jars to the GitHub repo, where anyone who can see the repo can download them: :list. Only push jars you made or may share. Continue?',
         'last' => 'Last push :when (commit :sha)',
