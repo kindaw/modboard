@@ -67,6 +67,7 @@ return [
         'conflict' => 'Sides disagree',
         'conflict_help' => 'The jar and the mod site disagree about where this mod runs. Check the side.',
         'needs' => 'Needs :dep',
+        'needs_add' => 'Pick a version of this mod to add it',
         'has_note' => 'Note',
         'no_file_for' => 'No file for :loader :mc',
         'no_file_help' => 'The mod site has no file for this loader and Minecraft version. The mod stays in the list and on the server until you remove it and apply.',

@@ -101,7 +101,18 @@
                                         <span class="mb-badge mb-b-warn" title="{{ $m['depNote'] }}">&#9888; {{ $m['depNote'] }}</span>
                                     @endif
                                     @foreach ($m['missingDeps'] as $dep)
-                                        <span class="mb-badge mb-b-bad">{{ __('modboard::ui.board.needs', ['dep' => $dep]) }}</span>
+                                        @php
+                                            [$depSrc, $depId] = array_pad(explode(':', $dep, 2), 2, '');
+                                        @endphp
+                                        @if ($perm['manage'] && in_array($depSrc, ['mr', 'cf'], true))
+                                            {{-- Opens the version picker for the missing mod, like Download in Browse --}}
+                                            <button type="button" class="mb-badge mb-b-bad" style="cursor:pointer" draggable="false"
+                                                title="{{ __('modboard::ui.board.needs_add') }}"
+                                                wire:click="openDownload({{ \Illuminate\Support\Js::from($depSrc) }}, {{ \Illuminate\Support\Js::from($depId) }})"
+                                                wire:loading.attr="disabled" wire:target="openDownload">{{ __('modboard::ui.board.needs', ['dep' => $dep]) }} &#8599;</button>
+                                        @else
+                                            <span class="mb-badge mb-b-bad">{{ __('modboard::ui.board.needs', ['dep' => $dep]) }}</span>
+                                        @endif
                                     @endforeach
                                     @if ($m['note'])
                                         <span class="mb-badge mb-b-gray" title="{{ $m['note'] }}">{{ __('modboard::ui.board.has_note') }}</span>
