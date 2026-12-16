@@ -9,15 +9,17 @@ use Kindaw\Modboard\Models\ServerSettings;
 /**
  * Builds the packwiz files of a server's mod list: pack.toml, index.toml and mods/<slug>.pw.toml.
  * With $clientOnly (the public player link) server-only mods are left out too.
- * Disabled mods are left out. Own jars (local:) go in only with a download link the owner set; the rest are reported.
+ * Disabled mods are left out. Own jars (local:) go in only with a download link: the one the owner set, or one from
+ * $jarUrls (mod key => url, the GitHub push hosts the jar itself); the rest are reported.
  */
 class PackwizExporter
 {
     /**
      * @param  iterable<Mod>  $mods
-     * @return array{files: array<string, string>, count: int, skipped: list<string>}
+     * @param  array<string, string>  $jarUrls  own jar key => download url, for jars without a saved link
+     * @return array{files: array<string, string>, count: int, skipped: list<string>, own: list<string>}
      */
-    public function build(ServerSettings $server, string $packName, iterable $mods, bool $clientOnly = false): array
+    public function build(ServerSettings $server, string $packName, iterable $mods, bool $clientOnly = false, array $jarUrls = []): array
     {
         $mods = is_array($mods) ? array_values($mods) : iterator_to_array($mods, false);
         $sides = SideResolver::forMods($mods);
@@ -25,6 +27,7 @@ class PackwizExporter
 
         $files = [];
         $skipped = [];
+        $own = []; // own jars given a URL through $jarUrls
         $taken = []; // lower-cased file names in use: sanitising can make two slugs the same
         foreach ($mods as $m) {
             if ($m->disabled) {
@@ -34,7 +37,11 @@ class PackwizExporter
             if ($clientOnly && $side === 'server') {
                 continue;
             }
-            $toml = $this->modToml($m, $side);
+            $url = $m->src === 'local' && ! $m->file_url ? ($jarUrls[$m->key] ?? null) : null;
+            $toml = $this->modToml($m, $side, $url);
+            if ($url !== null && $toml !== null) {
+                $own[] = $m->key;
+            }
             if ($toml === null) {
                 $skipped[] = $m->title;
 
@@ -63,14 +70,14 @@ class PackwizExporter
             $pack .= $server->loader.' = '.self::s((string) $loaderVersion)."\n";
         }
 
-        return ['files' => ['pack.toml' => $pack, 'index.toml' => $index] + $files, 'count' => count($files), 'skipped' => $skipped];
+        return ['files' => ['pack.toml' => $pack, 'index.toml' => $index] + $files, 'count' => count($files), 'skipped' => $skipped, 'own' => $own];
     }
 
-    private function modToml(Mod $m, string $side): ?string
+    private function modToml(Mod $m, string $side, ?string $ownUrl = null): ?string
     {
         $out = 'name = '.self::s($m->title)."\nfilename = ".self::s($m->filename)."\nside = ".self::s($side)."\n\n[download]\n";
-        if (($m->src === 'mr' || $m->src === 'local') && $m->file_url) {
-            $out .= 'url = '.self::s($m->file_url)."\n";
+        if (($m->src === 'mr' || $m->src === 'local') && ($m->file_url || $ownUrl)) {
+            $out .= 'url = '.self::s((string) ($m->file_url ?: $ownUrl))."\n";
         } elseif ($m->src === 'cf') {
             $out .= "mode = \"metadata:curseforge\"\n";
         } else {

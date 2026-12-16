@@ -31,6 +31,9 @@
             <div class="mb-stack" style="gap:4px">
                 <h2>{{ __('modboard::ui.github.push') }}</h2>
                 <p class="mb-sub">{{ __('modboard::ui.github.push_help', ['count' => $ghCount]) }}</p>
+                @if ($ghJars)
+                    <p class="mb-sub">{{ __('modboard::ui.github.jars', ['list' => implode(', ', $ghJars)]) }}</p>
+                @endif
                 @if ($ghSkipped)
                     <p class="mb-sub">{{ __('modboard::ui.github.skipped', ['list' => implode(', ', $ghSkipped)]) }}</p>
                 @endif
@@ -42,9 +45,15 @@
                     @endif
                 </p>
             </div>
-            <x-filament::button icon="tabler-brand-github" wire:click="pushGithub" wire:loading.attr="disabled" wire:target="pushGithub" :disabled="! $ghHasToken">
-                {{ __('modboard::ui.github.push') }}
-            </x-filament::button>
+            @if ($ghJars)
+                <x-filament::button icon="tabler-brand-github" wire:click="pushGithub" wire:confirm="{{ __('modboard::ui.github.jars_confirm', ['list' => implode(', ', $ghJars)]) }}" wire:loading.attr="disabled" wire:target="pushGithub" :disabled="! $ghHasToken">
+                    {{ __('modboard::ui.github.push') }}
+                </x-filament::button>
+            @else
+                <x-filament::button icon="tabler-brand-github" wire:click="pushGithub" wire:loading.attr="disabled" wire:target="pushGithub" :disabled="! $ghHasToken">
+                    {{ __('modboard::ui.github.push') }}
+                </x-filament::button>
+            @endif
         </div>
     </section>
 

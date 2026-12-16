@@ -47,11 +47,15 @@ class GitHubPusher
         }
     }
 
+    /** Folder the push keeps own jars in; files there that the list no longer has are removed. */
+    public const JAR_DIR = 'jars/';
+
     /**
-     * @param  array<string, string>  $files  path => content
+     * @param  array<string, string>  $files  path => content (text)
+     * @param  array<string, string>  $jars  path under JAR_DIR => local file (binary, uploaded as a blob only when changed)
      * @return ?string the new commit sha, or null when nothing changed
      */
-    public function push(string $repo, string $branch, string $token, array $files, string $message): ?string
+    public function push(string $repo, string $branch, string $token, array $files, string $message, array $jars = []): ?string
     {
         $this->assertValid($repo, $branch);
         $http = $this->http($token);
@@ -70,16 +74,35 @@ class GitHubPusher
         $this->check($commit);
         $baseTree = (string) $commit->json('tree.sha');
 
+        $old = $http->get("repos/$repo/git/trees/$baseTree", ['recursive' => 1]);
+        $this->check($old);
+        $oldSha = [];
+        foreach ($old->json('tree') ?? [] as $e) {
+            if (($e['type'] ?? '') === 'blob') {
+                $oldSha[(string) $e['path']] = (string) ($e['sha'] ?? '');
+            }
+        }
+
         $tree = [];
         foreach ($files as $path => $content) {
             $tree[] = ['path' => $path, 'mode' => '100644', 'type' => 'blob', 'content' => $content];
         }
-        // Mods removed from the list must go from the repo too.
-        $old = $http->get("repos/$repo/git/trees/$baseTree", ['recursive' => 1]);
-        $this->check($old);
-        foreach ($old->json('tree') ?? [] as $e) {
-            if (($e['type'] ?? '') === 'blob' && str_starts_with($e['path'], 'mods/') && str_ends_with($e['path'], '.pw.toml') && ! isset($files[$e['path']])) {
-                $tree[] = ['path' => $e['path'], 'mode' => '100644', 'type' => 'blob', 'sha' => null];
+        foreach ($jars as $path => $local) {
+            $bytes = (string) file_get_contents($local);
+            $sha = sha1('blob '.strlen($bytes)."\0".$bytes); // git's blob id: unchanged jars are not sent again
+            if (($oldSha[$path] ?? '') !== $sha) {
+                $blob = $http->timeout(180)->post("repos/$repo/git/blobs", ['content' => base64_encode($bytes), 'encoding' => 'base64']);
+                unset($bytes);
+                $this->check($blob);
+                $sha = (string) $blob->json('sha');
+            }
+            $tree[] = ['path' => $path, 'mode' => '100644', 'type' => 'blob', 'sha' => $sha];
+        }
+        // Mods and own jars removed from the list must go from the repo too.
+        foreach ($oldSha as $path => $_) {
+            $ours = (str_starts_with($path, 'mods/') && str_ends_with($path, '.pw.toml')) || str_starts_with($path, self::JAR_DIR);
+            if ($ours && ! isset($files[$path]) && ! isset($jars[$path])) {
+                $tree[] = ['path' => $path, 'mode' => '100644', 'type' => 'blob', 'sha' => null];
             }
         }
 
