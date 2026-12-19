@@ -9,7 +9,7 @@
         <div class="mb-row mb-between">
             <span class="mb-sub mb-mono">{{ \Kindaw\Modboard\Services\CsvExporter::FILENAME }}</span>
             {{-- No @js(...) in <x-...> attributes: Blade leaves it as text there. The text is read from the <pre>. --}}
-            <x-filament::button size="sm" color="gray" icon="tabler-copy" x-on:click="copy($refs.src)">
+            <x-filament::button size="sm" color="gray" icon="tabler-copy" x-on:click="copyText($refs.src)">
                 <span x-text="copied ? @js(__('modboard::ui.copied')) : @js(__('modboard::ui.copy'))"></span>
             </x-filament::button>
         </div>

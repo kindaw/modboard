@@ -2,6 +2,7 @@
 
 namespace Kindaw\Modboard\Filament\Server\Concerns;
 
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Locked;
 use Kindaw\Modboard\Exceptions\ModboardException;
@@ -184,7 +185,7 @@ trait HasBoard
                         throw new ModboardException('link_mismatch');
                     }
                 } finally {
-                    @unlink($f['path']);
+                    File::delete($f['path']);
                 }
             }
             app(ModService::class)->setFileUrl($this->row(), $m->key, $url, $this->userId());
@@ -238,7 +239,7 @@ trait HasBoard
             try {
                 return app(JarUploader::class)->add($this->row(), $f['path'], $f['name'], $this->userId());
             } finally {
-                @unlink($f['path']);
+                File::delete($f['path']);
             }
         });
         if ($r !== null) {

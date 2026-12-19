@@ -86,9 +86,7 @@ class CsvImporter
             throw new ModboardException($wrongLoader && $wrongMc ? 'csv_wrong_both' : ($wrongLoader ? 'csv_wrong_loader' : 'csv_wrong_mc'), $params);
         }
 
-        $fh = fopen('php://temp', 'r+');
-        fwrite($fh, $text);
-        rewind($fh);
+        $fh = fopen('data://text/plain;base64,'.base64_encode($text), 'rb'); // read-only stream for fgetcsv
         try {
             return ['loader' => $loader, 'mc' => $mc] + $this->readRows($fh, $line, $maxRows);
         } finally {

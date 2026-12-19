@@ -2,6 +2,7 @@
 
 namespace Kindaw\Modboard\Services;
 
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Kindaw\Modboard\Exceptions\ApplyException;
@@ -48,13 +49,16 @@ class JarCache
         $sha1 = (string) sha1_file($localPath);
         $size = (int) filesize($localPath);
         $dest = $this->path($sha1);
-        if (! is_dir(dirname($dest))) {
-            @mkdir(dirname($dest), 0750, true);
-        }
+        File::ensureDirectoryExists(dirname($dest), 0750);
         if (! is_file($dest) || filesize($dest) !== $size) {
             $part = $dest.'.'.getmypid().'.part';
-            if (! @copy($localPath, $part) || ! @rename($part, $dest)) {
-                @unlink($part);
+            $in = fopen($localPath, 'rb'); // streamed: a jar can be large
+            $ok = $in !== false && File::put($part, $in) === $size;
+            if (is_resource($in)) {
+                fclose($in);
+            }
+            if (! $ok || ! File::move($part, $dest)) {
+                File::delete($part);
                 throw new ApplyException('cache_write_failed');
             }
         }
@@ -95,7 +99,7 @@ class JarCache
                     || Snapshot::query()->whereRaw('lower(data) like ?', ['%'.$sha1.'%'])->exists()) {
                     continue;
                 }
-                if (@unlink($file)) {
+                if (File::delete($file)) {
                     $row?->delete();
                 }
             }
@@ -104,7 +108,7 @@ class JarCache
         }
     }
 
-    public function touch(string $sha1): void
+    public function markUsed(string $sha1): void
     {
         Jar::query()->whereKey(strtolower($sha1))->update(['last_used_at' => now()]);
     }
@@ -117,7 +121,7 @@ class JarCache
     {
         $sha1 = strtolower($sha1);
         if ($this->has($sha1)) {
-            $this->touch($sha1);
+            $this->markUsed($sha1);
 
             return $this->path($sha1);
         }
@@ -129,7 +133,7 @@ class JarCache
             try {
                 $response = Http::withUserAgent((string) config('modboard.http.user_agent'))
                     ->timeout(300)
-                    ->withOptions(['stream' => true])
+                    ->withOptions(['sink' => $tmp])
                     ->get($url);
             } catch (\Illuminate\Http\Client\ConnectionException $e) {
                 throw new ApplyException('download_failed', ['title' => $title, 'status' => '-'], $e);
@@ -137,18 +141,12 @@ class JarCache
             if (! $response->successful()) {
                 throw new ApplyException('download_failed', ['title' => $title, 'status' => $response->status()]);
             }
-            $body = $response->toPsrResponse()->getBody();
-            $out = fopen($tmp, 'wb');
-            while (! $body->eof()) {
-                fwrite($out, $body->read(1 << 16));
-            }
-            fclose($out);
             if (sha1_file($tmp) !== $sha1) {
                 throw new ApplyException('download_sha1_mismatch', ['title' => $title]);
             }
             $this->put($tmp, $url);
         } finally {
-            @unlink($tmp);
+            File::delete($tmp);
         }
 
         return $this->path($sha1);

@@ -2,6 +2,7 @@
 
 namespace Kindaw\Modboard\Services;
 
+use Illuminate\Support\Facades\File;
 use App\Models\Server;
 use Kindaw\Modboard\Models\Mod;
 use Kindaw\Modboard\Models\ServerState;
@@ -110,7 +111,7 @@ class ScanService
         try {
             return (string) sha1_file($tmp);
         } finally {
-            @unlink($tmp);
+            File::delete($tmp);
         }
     }
 

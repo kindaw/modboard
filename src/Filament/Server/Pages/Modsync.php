@@ -13,7 +13,7 @@ use Kindaw\Modboard\Filament\Server\Concerns\HasPackLink;
 use Kindaw\Modboard\Filament\Support\ServerQualifier;
 
 /**
- * The Modsync page of a server: get the packwiz pack to players, by a secret link (Pack link tab,
+ * The Modsync page of a server: get the packwiz pack to players, by a secret URL (Pack link tab,
  * mods.view) or by pushing it to a private GitHub repo (GitHub sync tab, mods.sync).
  * Shown on the same servers as Modboard.
  */

@@ -2,6 +2,7 @@
 
 namespace Kindaw\Modboard\Jobs;
 
+use Illuminate\Support\Facades\File;
 use App\Models\Server;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -99,7 +100,7 @@ class AdoptJob implements ShouldQueue
             $inspector->inspect($tmp); // throws jar_invalid for anything that is not a jar
             $cache->put($tmp);
         } finally {
-            @unlink($tmp);
+            File::delete($tmp);
         }
         $ident = $identifier->identify([['name' => $name, 'sha1' => $sha1, 'path' => $cache->path($sha1)]],
             (string) $settings->loader)[$sha1];

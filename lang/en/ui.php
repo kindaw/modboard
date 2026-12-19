@@ -96,7 +96,7 @@ return [
         'update_to' => 'Update to :version',
         'save_note' => 'Save note',
         'link' => 'Download link for players',
-        'link_help' => 'Only for your own mod. Put the same jar on a public https link (a GitHub Release works best), and packwiz downloads it from there. Leave empty to keep it off the player pack.',
+        'link_help' => 'Only for your own mod. Put the same jar on a public https link, and packwiz downloads it from there. A GitHub Release works best. Leave empty to keep it off the player pack.',
         'save_link' => 'Save link',
         'remove' => 'Remove',
         'remove_confirm' => 'Remove :title from the list?',
@@ -108,7 +108,7 @@ return [
         'file' => 'Jar file',
         'uploading' => 'Uploading…',
         'link_title' => 'Or add from a link',
-        'link_help' => 'A direct .jar link, a GitHub file or release link, or a Google Drive share link (set to anyone with the link). The panel downloads it and adds it like an upload.',
+        'link_help' => 'A direct .jar link, a GitHub file or release link, or a Google Drive share link set to "anyone with the link". The panel downloads it and adds it like an upload.',
         'link_add' => 'Add from link',
         'link_loading' => 'Downloading…',
     ],
@@ -438,7 +438,7 @@ return [
         'saved' => 'Saved.',
         'pack' => 'Player pack link',
         'pack_help' => 'The link players use to sync mods. Anyone with it can read the Client and Both mod list.',
-        'new_link' => 'Make a new link (the old one stops working)',
+        'new_link' => 'Make a new link; the old one stops working',
     ],
 
     'github' => [

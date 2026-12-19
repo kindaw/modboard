@@ -2,6 +2,7 @@
 
 namespace Kindaw\Modboard\Http\Controllers;
 
+use Illuminate\Support\Facades\File;
 use Illuminate\Http\Response;
 use Kindaw\Modboard\Models\Mod;
 use Kindaw\Modboard\Models\ServerSettings;
@@ -37,7 +38,7 @@ class PackController
             $zip->close();
             $zipped = (string) file_get_contents($tmp);
         } finally {
-            @unlink($tmp);
+            File::delete($tmp);
         }
 
         return response($zipped, 200, [

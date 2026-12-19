@@ -34,7 +34,6 @@ class CsvExporter
         usort($mods, fn (Mod $a, Mod $b) => [mb_strtolower($a->title), $a->key] <=> [mb_strtolower($b->title), $b->key]);
 
         $fh = fopen('php://temp', 'r+');
-        fwrite($fh, self::comment((string) $server->loader, (string) $server->mc)."\n");
         fputcsv($fh, self::HEADER, ',', '"', '', "\n");
         $skipped = [];
         $count = 0;
@@ -59,7 +58,7 @@ class CsvExporter
             $count++;
         }
         rewind($fh);
-        $csv = (string) stream_get_contents($fh);
+        $csv = self::comment((string) $server->loader, (string) $server->mc)."\n".stream_get_contents($fh);
         fclose($fh);
 
         return ['csv' => $csv, 'count' => $count, 'skipped' => $skipped];

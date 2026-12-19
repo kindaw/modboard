@@ -2,6 +2,7 @@
 
 namespace Kindaw\Modboard\Services;
 
+use Illuminate\Support\Facades\File;
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonFileRepository;
 use GuzzleHttp\Exception\TransferException;
@@ -185,7 +186,7 @@ class ServerFiles
         try {
             $this->guard(fn () => $this->wingsRead($server, $name, $tmp, $read), 'read_failed', ['name' => $name]);
         } catch (\Throwable $e) {
-            @unlink($tmp);
+            File::delete($tmp);
             throw $e;
         }
         clearstatcache(true, $tmp);
@@ -249,7 +250,7 @@ class ServerFiles
             $size = (int) filesize($tmp);
             $sha1 = (string) sha1_file($tmp);
         } finally {
-            @unlink($tmp);
+            File::delete($tmp);
         }
         if ($expectedSize !== null && $size !== $expectedSize) {
             $this->deleteQuietly($server, $name);

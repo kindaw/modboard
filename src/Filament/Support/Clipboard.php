@@ -5,14 +5,14 @@ namespace Kindaw\Modboard\Filament\Support;
 /**
  * Alpine x-data for the Copy and Paste buttons. The async Clipboard API is tried first; it is missing
  * outside a secure context (plain http on a LAN address) and can be refused by the browser, so:
- * - copy(el) falls back to selecting the text of el (a <pre> or an <input>) and document.execCommand('copy');
+ * - copyText(el) falls back to selecting the text of el (a <pre> or an <input>) and document.execCommand('copy');
  *   if that fails too the text stays selected and the user is told to press Ctrl+C;
  * - paste() falls back to focusing the box ($refs.box) and telling the user to press Ctrl+V.
  * Never a silent failure. Single quotes only: the strings go into a double-quoted HTML attribute.
  */
 final class Clipboard
 {
-    /** x-data with copy(el), copied (true for a moment after a copy) and manual (the "press Ctrl+C" hint). */
+    /** x-data with copyText(el), copied (true for a moment after a copy) and manual (the "press Ctrl+C" hint). */
     public static function copyData(): string
     {
         return <<<'JS'
@@ -32,7 +32,7 @@ final class Clipboard
         this.copied = true;
         setTimeout(() => { this.copied = false }, 1500);
     },
-    async copy(el) {
+    async copyText(el) {
         this.copied = false;
         this.manual = false;
         const text = typeof el.value === 'string' ? el.value : el.textContent;

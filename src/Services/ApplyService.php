@@ -330,7 +330,7 @@ class ApplyService
             try {
                 if ($this->cache->has((string) $m->sha1)) {
                     $this->files->writeJar($server, $fn, $this->cache->path((string) $m->sha1), (string) $m->sha1, true, $tick);
-                    $this->cache->touch((string) $m->sha1);
+                    $this->cache->markUsed((string) $m->sha1);
                     $written[$fn] = (int) filesize($this->cache->path((string) $m->sha1));
                 } else {
                     $got = $this->files->pullJar($server, (string) $m->file_url, $fn, $m->size, (string) $m->sha1, true, $tick);

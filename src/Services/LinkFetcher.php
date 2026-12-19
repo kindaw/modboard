@@ -2,6 +2,7 @@
 
 namespace Kindaw\Modboard\Services;
 
+use Illuminate\Support\Facades\File;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Kindaw\Modboard\Exceptions\ModboardException;
@@ -75,7 +76,7 @@ class LinkFetcher
             }
             throw new ModboardException('link_failed');
         } catch (\Throwable $e) {
-            @unlink($tmp);
+            File::delete($tmp);
             throw $e;
         }
     }

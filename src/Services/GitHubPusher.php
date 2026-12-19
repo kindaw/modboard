@@ -26,7 +26,7 @@ class GitHubPusher
         return preg_match($pattern, $value) === 1 && ! array_intersect(explode('/', $value), ['', '.', '..']);
     }
 
-    /** "owner/name" from what the user pasted: a github.com link (https, with .git, /tree/…) or git@github.com:owner/name.git. */
+    /** "owner/name" from what the user pasted: a github.com URL (https, with .git, /tree/…) or git@github.com:owner/name.git. */
     public static function repoFromInput(string $input): string
     {
         $input = trim($input);
@@ -129,15 +129,16 @@ class GitHubPusher
         if ($out === false || $in === false) {
             throw new ModboardException('modboard::ui.github.err_github', ['status' => 0, 'detail' => 'jar unreadable']);
         }
-        fwrite($out, '{"encoding":"base64","content":"');
+        $body = \GuzzleHttp\Psr7\Utils::streamFor($out);
+        $body->write('{"encoding":"base64","content":"');
         $filter = stream_filter_append($out, 'convert.base64-encode', STREAM_FILTER_WRITE);
         stream_copy_to_stream($in, $out);
         stream_filter_remove($filter); // flushes the last base64 block
         fclose($in);
-        fwrite($out, '"}');
-        rewind($out);
+        $body->write('"}');
+        $body->rewind();
 
-        return \GuzzleHttp\Psr7\Utils::streamFor($out);
+        return $body;
     }
 
     private function http(string $token): PendingRequest

@@ -5,7 +5,7 @@
         <h2>{{ __('modboard::ui.players.pack_url') }}</h2>
         <div class="mb-row" style="flex-wrap:nowrap">
             <input type="text" readonly class="mb-input mb-mono" x-ref="src" value="{{ $packUrl }}" aria-label="{{ __('modboard::ui.players.pack_url') }}" x-on:focus="$event.target.select()">
-            <x-filament::button color="gray" icon="tabler-copy" x-on:click="copy($refs.src)">
+            <x-filament::button color="gray" icon="tabler-copy" x-on:click="copyText($refs.src)">
                 <span x-text="copied ? @js(__('modboard::ui.copied')) : @js(__('modboard::ui.copy'))"></span>
             </x-filament::button>
             @if ($perm['manage'])
@@ -29,14 +29,14 @@
         <p class="mb-sub">{{ __('modboard::ui.players.prism_win') }}</p>
         <div class="mb-row" style="flex-wrap:nowrap">
             <pre class="mb-pre mb-grow" tabindex="0" x-ref="src">{{ $prism }}</pre>
-            <x-filament::button color="gray" icon="tabler-copy" x-on:click="copy($refs.src)">
+            <x-filament::button color="gray" icon="tabler-copy" x-on:click="copyText($refs.src)">
                 <span x-text="copied ? @js(__('modboard::ui.copied')) : @js(__('modboard::ui.copy'))"></span>
             </x-filament::button>
         </div>
         <p class="mb-sub">{{ __('modboard::ui.players.prism_unix') }}</p>
         <div class="mb-row" style="flex-wrap:nowrap">
             <pre class="mb-pre mb-grow" tabindex="0" x-ref="src2">{{ $prismUnix }}</pre>
-            <x-filament::button color="gray" icon="tabler-copy" x-on:click="copy($refs.src2)">
+            <x-filament::button color="gray" icon="tabler-copy" x-on:click="copyText($refs.src2)">
                 <span x-text="copied ? @js(__('modboard::ui.copied')) : @js(__('modboard::ui.copy'))"></span>
             </x-filament::button>
         </div>
@@ -52,14 +52,14 @@
         <p class="mb-sub">{{ __('modboard::ui.players.atl_win') }}</p>
         <div class="mb-row" style="flex-wrap:nowrap">
             <pre class="mb-pre mb-grow" tabindex="0" x-ref="src">{{ $atl }}</pre>
-            <x-filament::button color="gray" icon="tabler-copy" x-on:click="copy($refs.src)">
+            <x-filament::button color="gray" icon="tabler-copy" x-on:click="copyText($refs.src)">
                 <span x-text="copied ? @js(__('modboard::ui.copied')) : @js(__('modboard::ui.copy'))"></span>
             </x-filament::button>
         </div>
         <p class="mb-sub">{{ __('modboard::ui.players.atl_unix') }}</p>
         <div class="mb-row" style="flex-wrap:nowrap">
             <pre class="mb-pre mb-grow" tabindex="0" x-ref="src2">{{ $atlUnix }}</pre>
-            <x-filament::button color="gray" icon="tabler-copy" x-on:click="copy($refs.src2)">
+            <x-filament::button color="gray" icon="tabler-copy" x-on:click="copyText($refs.src2)">
                 <span x-text="copied ? @js(__('modboard::ui.copied')) : @js(__('modboard::ui.copy'))"></span>
             </x-filament::button>
         </div>

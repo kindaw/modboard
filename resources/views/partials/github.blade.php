@@ -72,7 +72,7 @@
                     <span class="mb-sub">{{ __('modboard::ui.'.$label) }}</span>
                     <div class="mb-row" style="flex-wrap:nowrap">
                         <pre class="mb-pre mb-grow" tabindex="0" x-ref="src">{{ $value }}</pre>
-                        <x-filament::button color="gray" icon="tabler-copy" x-on:click="copy($refs.src)">
+                        <x-filament::button color="gray" icon="tabler-copy" x-on:click="copyText($refs.src)">
                             <span x-text="copied ? @js(__('modboard::ui.copied')) : @js(__('modboard::ui.copy'))"></span>
                         </x-filament::button>
                     </div>

@@ -249,7 +249,7 @@ class ModService
         });
     }
 
-    /** An own jar's public download link (players' packwiz fetches it from there). Empty clears it. */
+    /** An own jar's public download URL (players' packwiz fetches it from there). Empty clears it. */
     public function setFileUrl(ServerSettings $server, string $key, string $url, ?int $userId = null): void
     {
         $this->edit($server, $key, $userId, function (Mod $m) use ($url) {
