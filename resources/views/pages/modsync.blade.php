@@ -29,9 +29,10 @@
         .mb .mb-switch:focus-visible{outline:2px solid var(--mb-primary);outline-offset:2px}
         @media (prefers-reduced-motion:no-preference){.mb .mb-check input.mb-switch{transition:background-color .2s ease}.mb .mb-switch::after{transition:transform .22s cubic-bezier(.3,1.5,.5,1)}}
         .mb .mb-stack>.mb-track{flex:none} /* .mb-track is flex:1 for rows; in a column that squashes it to no height */
+        @media (prefers-reduced-motion:no-preference){.mb .mb-track-fill.mb-glide{transition-property:width;transition-timing-function:cubic-bezier(.2,.6,.3,1)}}
         .mb .mb-track-fill.mb-fill{width:100%}
-        @media (prefers-reduced-motion:no-preference){.mb .mb-track-fill.mb-fill{animation:mb-fill 1.1s ease-out}}
-        @keyframes mb-fill{from{width:0}}
+        @media (prefers-reduced-motion:no-preference){.mb .mb-track-fill.mb-fill{animation:mb-fill .9s ease-out}}
+        @keyframes mb-fill{from{width:35%}}
         .mb-cols.mb-busy{opacity:.45;pointer-events:none}
         @keyframes mb-in{from{opacity:0;transform:translateY(8px)}}
     </style>

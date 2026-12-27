@@ -41,8 +41,13 @@
     </div>
 
     <div class="mb-stack" wire:loading.flex wire:target="pushGithub">
-        <div class="mb-stack" wire:stream="push-progress">
-            <div class="mb-track" style="flex:none"><div class="mb-track-fill mb-indet"></div></div>
+        {{-- one bar that stays on the page, so CSS can glide it; the push streams only the label and the number --}}
+        <div class="mb-stack" x-data="{ pct: 0 }" x-init="new MutationObserver(() => pct = Number($refs.pct.textContent) || 0).observe($refs.pct, { childList: true, characterData: true, subtree: true })">
+            <span role="status" wire:stream="push-label">{{ __('modboard::ui.github.stage_read') }}</span>
+            <div class="mb-row" style="flex-wrap:nowrap">
+                <div class="mb-track"><div class="mb-track-fill mb-live mb-glide" x-bind:style="{ width: (pct === 5 ? 35 : pct) + '%', transitionDuration: pct === 5 ? '6s' : '.8s' }" style="width:0"></div></div>
+                <span class="mb-pct"><span x-ref="pct" wire:stream="push-pct">0</span>%</span>
+            </div>
         </div>
         <p class="mb-sub">{{ __('modboard::ui.sync.keep_open') }}</p>
     </div>

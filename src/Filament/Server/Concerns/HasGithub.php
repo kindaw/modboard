@@ -109,7 +109,8 @@ trait HasGithub
             __('modboard::ui.github.commit_message', ['count' => $pack['count']]),
             $jars,
             function (int $percent, string $stage, string $file = ''): void {
-                $this->stream($this->progressHtml($percent, (string) __('modboard::ui.github.'.$stage, ['file' => $file])), true, 'push-progress');
+                $this->stream(e(__('modboard::ui.github.'.$stage, ['file' => $file])), true, 'push-label');
+                $this->stream((string) $percent, true, 'push-pct');
             },
         )]);
         if ($res === null) {
@@ -130,13 +131,6 @@ trait HasGithub
         $row->save();
         $this->ghDone = (string) __('modboard::ui.sync.done', ['sha' => substr($sha, 0, 7)]);
         $this->notify(__('modboard::ui.github.pushed', ['count' => $pack['count']]));
-    }
-
-    /** The inside of the progress block, streamed to the browser while the push request runs. */
-    private function progressHtml(int $percent, string $label): string
-    {
-        return '<div class="mb-row mb-between"><span role="status">'.e($label).'</span><span class="mb-pct">'.$percent.'%</span></div>'
-            .'<div class="mb-track"><div class="mb-track-fill mb-live" style="width:'.$percent.'%"></div></div>';
     }
 
     /** @return array<string, mixed> */
