@@ -11,7 +11,13 @@
             .mb-cols .mb-mod:nth-child(5){animation-delay:.08s}.mb-cols .mb-mod:nth-child(n+6){animation-delay:.1s}
             .mb-cols{transition:opacity .2s ease}
             .mb .mb-seg button{transition:background-color .2s ease,color .2s ease,box-shadow .2s ease,transform .1s ease}
-            .mb .mb-seg button:active{transform:scale(.96)}
+            .mb .mb-seg button:active{transform:scale(.94)}
+            .mb .fi-btn{transition:transform .18s cubic-bezier(.3,1.6,.5,1),box-shadow .18s ease,filter .18s ease,background-color .18s ease}
+            .mb .fi-btn:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(0,0,0,.28);filter:brightness(1.08)}
+            .mb .fi-btn:not(:disabled):active{transform:translateY(0) scale(.95);box-shadow:0 2px 6px rgba(0,0,0,.25);transition-duration:.08s}
+            .mb .fi-btn .fi-icon{transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+            .mb .fi-btn:not(:disabled):hover .fi-icon{transform:scale(1.2) rotate(-8deg)}
+            .mb .mb-seg button:hover{transform:translateY(-1px)}
             .mb .mb-mod{transition:box-shadow .15s ease,transform .15s ease}
             .mb .mb-mod:hover{transform:translateX(3px);box-shadow:inset 0 0 0 1px var(--mb-primary)}
         }
