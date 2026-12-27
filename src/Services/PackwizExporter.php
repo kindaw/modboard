@@ -17,7 +17,7 @@ class PackwizExporter
     /**
      * @param  iterable<Mod>  $mods
      * @param  array<string, string>  $jarUrls  own jar key => download url, for jars without a saved link
-     * @return array{files: array<string, string>, count: int, skipped: list<string>, own: list<string>}
+     * @return array{files: array<string, string>, count: int, skipped: list<string>, own: list<string>, mods: array<string, string>}  mods: key => hash of its .pw.toml
      */
     public function build(ServerSettings $server, string $packName, iterable $mods, bool $clientOnly = false, array $jarUrls = []): array
     {
@@ -28,6 +28,7 @@ class PackwizExporter
         $files = [];
         $skipped = [];
         $own = []; // own jars given a URL through $jarUrls
+        $included = [];
         $taken = []; // lower-cased file names in use: sanitising can make two slugs the same
         foreach ($mods as $m) {
             if ($m->disabled) {
@@ -53,6 +54,7 @@ class PackwizExporter
             }
             $taken[strtolower($name)] = true;
             $files['mods/'.$name.'.pw.toml'] = $toml;
+            $included[$m->key] = hash('sha256', $toml);
         }
 
         $index = "hash-format = \"sha256\"\n";
@@ -70,7 +72,7 @@ class PackwizExporter
             $pack .= $server->loader.' = '.self::s((string) $loaderVersion)."\n";
         }
 
-        return ['files' => ['pack.toml' => $pack, 'index.toml' => $index] + $files, 'count' => count($files), 'skipped' => $skipped, 'own' => $own];
+        return ['files' => ['pack.toml' => $pack, 'index.toml' => $index] + $files, 'count' => count($files), 'skipped' => $skipped, 'own' => $own, 'mods' => $included];
     }
 
     private function modToml(Mod $m, string $side, ?string $ownUrl = null): ?string

@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?string $github_token
  * @property ?\Illuminate\Support\Carbon $github_pushed_at
  * @property ?string $github_pushed_sha
+ * @property ?array<string, array{0: string, 1: string}> $github_manifest  key => [title, hash] of the last push
  */
 class ServerSettings extends Model
 {
@@ -38,6 +39,7 @@ class ServerSettings extends Model
             'enabled' => 'boolean',
             'github_token' => 'encrypted',
             'github_pushed_at' => 'datetime',
+            'github_manifest' => 'array',
         ];
     }
 

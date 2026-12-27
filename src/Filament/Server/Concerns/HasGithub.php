@@ -2,6 +2,7 @@
 
 namespace Kindaw\Modboard\Filament\Server\Concerns;
 
+use Illuminate\Support\Facades\File;
 use Kindaw\Modboard\Models\Mod;
 use Kindaw\Modboard\Models\ServerSettings;
 use Kindaw\Modboard\Services\JarCache;
@@ -43,6 +44,9 @@ trait HasGithub
             return;
         }
         $row = $this->row();
+        if ($row->github_repo !== $repo || $row->github_branch !== $branch) {
+            $row->github_manifest = null; // the change tags compare with the last push to this place
+        }
         $row->github_repo = $repo;
         $row->github_branch = $branch;
         if (trim($this->ghToken) !== '') {
@@ -99,12 +103,18 @@ trait HasGithub
             $pack['files'],
             __('modboard::ui.github.commit_message', ['count' => $pack['count']]),
             $jars,
+            function (int $percent, string $stage, string $file = ''): void {
+                $this->stream($this->progressHtml($percent, (string) __('modboard::ui.github.'.$stage, ['file' => $file])), true, 'push-progress');
+            },
         )]);
         if ($res === null) {
             return;
         }
         $sha = $res['sha'];
+        $titles = Mod::query()->where('server_id', $row->server_id)->pluck('title', 'key');
+        $row->github_manifest = collect($pack['mods'])->map(fn ($hash, $key) => [(string) ($titles[$key] ?? $key), $hash])->all();
         if ($sha === null) {
+            $row->save();
             $this->notify(__('modboard::ui.github.unchanged'), 'warning');
 
             return;
@@ -115,11 +125,18 @@ trait HasGithub
         $this->notify(__('modboard::ui.github.pushed', ['count' => $pack['count']]));
     }
 
+    /** The inside of the progress block, streamed to the browser while the push request runs. */
+    private function progressHtml(int $percent, string $label): string
+    {
+        return '<div class="mb-row mb-between"><span role="status">'.e($label).'</span><span class="mb-pct">'.$percent.'%</span></div>'
+            .'<div class="mb-track"><div class="mb-track-fill mb-live" style="width:'.$percent.'%"></div></div>';
+    }
+
     /** @return array<string, mixed> */
     protected function githubData(): array
     {
         $row = $this->row();
-        ['pack' => $pack, 'published' => $published] = $this->githubPack($row);
+        ['pack' => $pack, 'jars' => $jars, 'published' => $published] = $this->githubPack($row);
 
         // Repo and branch were checked when saved. Works for players only while the repo is public.
         $url = $row->github_repo ? 'https://raw.githubusercontent.com/'.$row->github_repo.'/'.($row->github_branch ?: 'main').'/pack.toml' : null;
@@ -137,6 +154,11 @@ trait HasGithub
             'ghSkipped' => $pack['skipped'],
             'ghJars' => $published,
             'ghRepoUrl' => $row->github_repo ? 'https://github.com/'.$row->github_repo : null,
+            'ghRepoName' => (string) $row->github_repo,
+            'ghBranchName' => (string) ($row->github_branch ?: 'main'),
+            'ghJarSize' => array_sum(array_map(fn ($p) => (int) File::size($p), $jars)),
+            'packMods' => $pack['mods'],
+            'baseline' => $row->github_manifest,
         ];
     }
 

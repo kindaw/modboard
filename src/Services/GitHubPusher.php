@@ -73,9 +73,11 @@ class GitHubPusher
      * @param  array<string, string>  $jars  release asset name (jarAsset) => local file
      * @return ?string the new commit sha, or null when nothing changed
      */
-    public function push(string $repo, string $branch, string $token, array $files, string $message, array $jars = []): ?string
+    public function push(string $repo, string $branch, string $token, array $files, string $message, array $jars = [], ?\Closure $progress = null): ?string
     {
         $this->assertValid($repo, $branch);
+        $progress ??= static fn () => null;
+        $progress(5, 'stage_read');
         $http = $this->http($token);
         $ref = $http->get("repos/$repo/git/ref/heads/".$this->path($branch));
         if ($ref->status() === 409) {
@@ -102,7 +104,7 @@ class GitHubPusher
         }
 
         // Jars go up first: if one fails, the repo is untouched.
-        $stale = $this->pushJars($repo, $branch, $token, $jars);
+        $stale = $this->pushJars($repo, $branch, $token, $jars, $progress);
 
         $tree = [];
         foreach ($files as $path => $content) {
@@ -116,6 +118,7 @@ class GitHubPusher
             }
         }
 
+        $progress(85, 'stage_write');
         $new = $http->post("repos/$repo/git/trees", ['base_tree' => $baseTree, 'tree' => $tree]);
         $this->check($new);
         if ($new->json('sha') === $baseTree) {
@@ -138,7 +141,7 @@ class GitHubPusher
      * @param  array<string, string>  $jars
      * @return list<int> ids of assets no longer wanted, to delete once the commit is in
      */
-    private function pushJars(string $repo, string $branch, string $token, array $jars): array
+    private function pushJars(string $repo, string $branch, string $token, array $jars, \Closure $progress): array
     {
         $http = $this->http($token);
         $tag = self::releaseTag($branch);
@@ -172,7 +175,10 @@ class GitHubPusher
             }
         } while (count($r->json()) === 100);
 
-        foreach (array_diff_key($jars, $have) as $name => $local) {
+        $todo = array_diff_key($jars, $have);
+        $done = 0;
+        foreach ($todo as $name => $local) {
+            $progress(10 + intdiv(70 * $done++, count($todo)), 'stage_jar', $name);
             // Streamed from disk, so a big jar never sits in memory.
             $this->check($this->http($token)->timeout(600)
                 ->withBody(new \GuzzleHttp\Psr7\LazyOpenStream($local, 'rb'), 'application/java-archive')

@@ -11,6 +11,9 @@ use Kindaw\Modboard\Filament\Server\Concerns\ChecksAccess;
 use Kindaw\Modboard\Filament\Server\Concerns\HasGithub;
 use Kindaw\Modboard\Filament\Server\Concerns\HasPackLink;
 use Kindaw\Modboard\Filament\Support\ServerQualifier;
+use Kindaw\Modboard\Models\Mod;
+use Kindaw\Modboard\Services\PackwizExporter;
+use Kindaw\Modboard\Services\SideResolver;
 
 /**
  * The Modsync page of a server: get the packwiz pack to players, by a secret URL (Pack link tab,
@@ -75,6 +78,46 @@ class Modsync extends Page
         }
     }
 
+    /**
+     * Every mod of the list and whether players get it; with a baseline (the last push) also what a push would change.
+     *
+     * @param  array<string, string>  $inPack  key => hash
+     * @param  ?array<string, array{0: string, 1: string}>  $baseline
+     * @return list<array{name: string, note: string, side: string, change: string, out: bool}>
+     */
+    private function packRows(array $inPack, ?array $baseline, string $tab): array
+    {
+        $mods = Mod::query()->where('server_id', $this->server()->id)->orderBy('title')->get();
+        $sides = SideResolver::forMods($mods->all());
+        $rows = [];
+        foreach ($mods as $m) {
+            $side = $sides[$m->key][0] ?? 'both';
+            $out = ! isset($inPack[$m->key]);
+            $old = $baseline[$m->key] ?? null;
+            $change = match (true) {
+                $baseline === null => '',
+                $out => $old ? 'removed' : '',
+                $old === null => 'added',
+                $old[1] !== $inPack[$m->key] => 'updated',
+                default => '',
+            };
+            $note = match (true) {
+                $m->disabled => __('modboard::ui.sync.note_off'),
+                $side === 'server' => __('modboard::ui.sync.note_server'),
+                $out => __('modboard::ui.sync.note_own_'.$tab),
+                $m->src === 'local' => __('modboard::ui.sync.note_own'),
+                default => ($m->src === 'mr' ? 'Modrinth' : 'CurseForge').' · '.$m->version,
+            };
+            $rows[] = ['name' => $m->title, 'note' => (string) $note, 'side' => $side, 'change' => $change, 'out' => $out];
+        }
+        // Mods deleted from the list since the last push.
+        foreach (array_diff_key($baseline ?? [], $mods->keyBy('key')->all()) as [$title]) {
+            $rows[] = ['name' => $title, 'note' => (string) __('modboard::ui.sync.note_gone'), 'side' => '', 'change' => 'removed', 'out' => true];
+        }
+
+        return $rows;
+    }
+
     public function render(): \Illuminate\Contracts\View\View
     {
         $this->allow('mods.view');
@@ -86,7 +129,11 @@ class Modsync extends Page
             $this->tab = 'link';
             $data['tab'] = 'link';
             $data += $this->playersData();
+            $data['packMods'] = app(PackwizExporter::class)->build($this->row(), (string) $this->server()->name,
+                Mod::query()->where('server_id', $this->server()->id)->get(), clientOnly: true)['mods'];
+            $data['baseline'] = null;
         }
+        $data['rows'] = $this->packRows($data['packMods'], $data['baseline'], $this->tab);
 
         return parent::render()->with($data);
     }
