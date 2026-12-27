@@ -9,7 +9,10 @@
             @endforeach
         </div>
     </div>
-    <input type="search" class="mb-input" x-model="q" aria-label="{{ __('modboard::ui.sync.search') }}" placeholder="{{ __('modboard::ui.sync.search') }}">
+    <div class="mb-searchbox" style="flex:none">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0-14 0M21 21l-6-6"></path></svg>
+        <input type="search" x-model="q" aria-label="{{ __('modboard::ui.sync.search') }}" placeholder="{{ __('modboard::ui.sync.search') }}">
+    </div>
     <ul class="mb-list" x-ref="list">
         @foreach ($rows as $r)
             <li class="mb-mod {{ $r['out'] ? 'mb-off' : '' }}" data-name="{{ mb_strtolower($r['name']) }}" data-changed="{{ $r['change'] !== '' ? 1 : 0 }}" data-out="{{ $r['out'] ? 1 : 0 }}"
