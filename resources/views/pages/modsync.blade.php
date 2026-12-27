@@ -4,6 +4,19 @@
         .mb-cols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
         .mb-cols>.mb-main{flex:1 1 520px;min-width:0}
         .mb-cols>.mb-aside{flex:1 1 340px;min-width:0}
+        /* A CSS animation restarts each time x-show reveals an element, so rows, commands and panels ease in by themselves. */
+        @media (prefers-reduced-motion:no-preference){
+            .mb-cols>div,.mb-cols .mb-mod,.mb-cols .mb-stack>.mb-stack,.mb-cols .mb-warnbox,.mb>section,.mb>section>.mb-stack{animation:mb-in .28s cubic-bezier(.2,.7,.3,1) backwards}
+            .mb-cols .mb-mod:nth-child(2){animation-delay:.02s}.mb-cols .mb-mod:nth-child(3){animation-delay:.04s}.mb-cols .mb-mod:nth-child(4){animation-delay:.06s}
+            .mb-cols .mb-mod:nth-child(5){animation-delay:.08s}.mb-cols .mb-mod:nth-child(n+6){animation-delay:.1s}
+            .mb-cols{transition:opacity .2s ease}
+            .mb .mb-seg button{transition:background-color .2s ease,color .2s ease,box-shadow .2s ease,transform .1s ease}
+            .mb .mb-seg button:active{transform:scale(.96)}
+            .mb .mb-mod{transition:box-shadow .15s ease,transform .15s ease}
+            .mb .mb-mod:hover{transform:translateX(3px);box-shadow:inset 0 0 0 1px var(--mb-primary)}
+        }
+        .mb-cols.mb-busy{opacity:.45;pointer-events:none}
+        @keyframes mb-in{from{opacity:0;transform:translateY(8px)}}
     </style>
 
     <div class="mb">
@@ -25,7 +38,7 @@
             @include('modboard::partials.github')
         @endif
 
-        <div class="mb-cols">
+        <div class="mb-cols" wire:loading.class="mb-busy" wire:target="setTab">
             <div class="mb-main" wire:key="list-{{ $tab }}">
                 @include('modboard::partials.pack-list')
             </div>
