@@ -8,7 +8,8 @@ use Kindaw\Modboard\Exceptions\ModboardException;
 
 /**
  * Commits packwiz files to a GitHub repo through the Git Data API (no git binary on the panel host).
- * One tree with inline file contents, one commit, one ref update, so a push is all or nothing.
+ * One tree with inline file contents, one commit, one ref update, so the repo changes all or nothing.
+ * Own jars are release assets, uploaded before the commit that points at them.
  * The token goes only into the Authorization header; it is never put in a message or a log.
  */
 class GitHubPusher
@@ -47,12 +48,29 @@ class GitHubPusher
         }
     }
 
-    /** Folder the push keeps own jars in; files there that the list no longer has are removed. */
-    public const JAR_DIR = 'jars/';
+    /** Folder earlier versions committed own jars to; the push removes it. */
+    private const OLD_JAR_DIR = 'jars/';
+
+    /** Own jars are files on a GitHub Release, one release per branch: the blob API refuses large files. */
+    private static function releaseTag(string $branch): string
+    {
+        return 'modsync-jars-'.str_replace('/', '-', $branch);
+    }
+
+    /** Asset name carries the content hash, so an asset that exists is already the right file. */
+    public static function jarAsset(string $sha1, string $filename): string
+    {
+        return substr($sha1, 0, 8).'-'.preg_replace('/[^A-Za-z0-9._-]/', '_', $filename);
+    }
+
+    public static function jarUrl(string $repo, string $branch, string $asset): string
+    {
+        return "https://github.com/$repo/releases/download/".rawurlencode(self::releaseTag($branch)).'/'.$asset;
+    }
 
     /**
      * @param  array<string, string>  $files  path => content (text)
-     * @param  array<string, string>  $jars  path under JAR_DIR => local file (binary, uploaded as a blob only when changed)
+     * @param  array<string, string>  $jars  release asset name (jarAsset) => local file
      * @return ?string the new commit sha, or null when nothing changed
      */
     public function push(string $repo, string $branch, string $token, array $files, string $message, array $jars = []): ?string
@@ -76,34 +94,24 @@ class GitHubPusher
 
         $old = $http->get("repos/$repo/git/trees/$baseTree", ['recursive' => 1]);
         $this->check($old);
-        $oldSha = [];
+        $oldPaths = [];
         foreach ($old->json('tree') ?? [] as $e) {
             if (($e['type'] ?? '') === 'blob') {
-                $oldSha[(string) $e['path']] = (string) ($e['sha'] ?? '');
+                $oldPaths[] = (string) $e['path'];
             }
         }
+
+        // Jars go up first: if one fails, the repo is untouched.
+        $stale = $this->pushJars($repo, $branch, $token, $jars);
 
         $tree = [];
         foreach ($files as $path => $content) {
             $tree[] = ['path' => $path, 'mode' => '100644', 'type' => 'blob', 'content' => $content];
         }
-        foreach ($jars as $path => $local) {
-            // git's blob id, hashed from the file: unchanged jars are not sent again
-            $ctx = hash_init('sha1');
-            hash_update($ctx, 'blob '.filesize($local)."\0");
-            hash_update_file($ctx, $local);
-            $sha = hash_final($ctx);
-            if (($oldSha[$path] ?? '') !== $sha) {
-                $blob = $this->http($token)->timeout(600)->withBody($this->blobBody($local))->post("repos/$repo/git/blobs");
-                $this->check($blob);
-                $sha = (string) $blob->json('sha');
-            }
-            $tree[] = ['path' => $path, 'mode' => '100644', 'type' => 'blob', 'sha' => $sha];
-        }
-        // Mods and own jars removed from the list must go from the repo too.
-        foreach ($oldSha as $path => $_) {
-            $ours = (str_starts_with($path, 'mods/') && str_ends_with($path, '.pw.toml')) || str_starts_with($path, self::JAR_DIR);
-            if ($ours && ! isset($files[$path]) && ! isset($jars[$path])) {
+        // Mods removed from the list must go from the repo too.
+        foreach ($oldPaths as $path) {
+            $ours = (str_starts_with($path, 'mods/') && str_ends_with($path, '.pw.toml')) || str_starts_with($path, self::OLD_JAR_DIR);
+            if ($ours && ! isset($files[$path])) {
                 $tree[] = ['path' => $path, 'mode' => '100644', 'type' => 'blob', 'sha' => null];
             }
         }
@@ -111,34 +119,75 @@ class GitHubPusher
         $new = $http->post("repos/$repo/git/trees", ['base_tree' => $baseTree, 'tree' => $tree]);
         $this->check($new);
         if ($new->json('sha') === $baseTree) {
+            $this->deleteAssets($repo, $token, $stale);
+
             return null;
         }
         $made = $http->post("repos/$repo/git/commits", ['message' => $message, 'tree' => $new->json('sha'), 'parents' => [$head]]);
         $this->check($made);
         $sha = (string) $made->json('sha');
         $this->check($http->patch("repos/$repo/git/refs/heads/".$this->path($branch), ['sha' => $sha]));
+        $this->deleteAssets($repo, $token, $stale);
 
         return $sha;
     }
 
-    /** {"encoding":"base64","content":"…"} for a file, base64-encoded on the fly into a temp stream, so a big jar never sits in memory. */
-    private function blobBody(string $local): \Psr\Http\Message\StreamInterface
+    /**
+     * Upload the jars the branch's release doesn't have yet.
+     *
+     * @param  array<string, string>  $jars
+     * @return list<int> ids of assets no longer wanted, to delete once the commit is in
+     */
+    private function pushJars(string $repo, string $branch, string $token, array $jars): array
     {
-        $out = fopen('php://temp', 'w+b');
-        $in = fopen($local, 'rb');
-        if ($out === false || $in === false) {
-            throw new ModboardException('modboard::ui.github.err_github', ['status' => 0, 'detail' => 'jar unreadable']);
+        $http = $this->http($token);
+        $tag = self::releaseTag($branch);
+        $release = $http->get("repos/$repo/releases/tags/".rawurlencode($tag));
+        if ($release->status() === 404) {
+            if (! $jars) {
+                return [];
+            }
+            $release = $http->post("repos/$repo/releases", [
+                'tag_name' => $tag, 'name' => $tag, 'target_commitish' => $branch, 'make_latest' => 'false',
+                'body' => 'Jars for the Modsync pack. Managed by Modboard.',
+            ]);
         }
-        $body = \GuzzleHttp\Psr7\Utils::streamFor($out);
-        $body->write('{"encoding":"base64","content":"');
-        $filter = stream_filter_append($out, 'convert.base64-encode', STREAM_FILTER_WRITE);
-        stream_copy_to_stream($in, $out);
-        stream_filter_remove($filter); // flushes the last base64 block
-        fclose($in);
-        $body->write('"}');
-        $body->rewind();
+        $this->check($release);
+        $id = (int) $release->json('id');
 
-        return $body;
+        $have = $stale = [];
+        $page = 1;
+        do {
+            $r = $http->get("repos/$repo/releases/$id/assets", ['per_page' => 100, 'page' => $page++]);
+            $this->check($r);
+            foreach ($r->json() as $a) {
+                // Anything not "uploaded" is left over from a failed upload and blocks the name.
+                if (($a['state'] ?? '') !== 'uploaded') {
+                    $this->deleteAssets($repo, $token, [(int) $a['id']]);
+                } elseif (isset($jars[$a['name']])) {
+                    $have[$a['name']] = true;
+                } else {
+                    $stale[] = (int) $a['id'];
+                }
+            }
+        } while (count($r->json()) === 100);
+
+        foreach (array_diff_key($jars, $have) as $name => $local) {
+            // Streamed from disk, so a big jar never sits in memory.
+            $this->check($this->http($token)->timeout(600)
+                ->withBody(new \GuzzleHttp\Psr7\LazyOpenStream($local, 'rb'), 'application/java-archive')
+                ->post("https://uploads.github.com/repos/$repo/releases/$id/assets?name=".rawurlencode($name)));
+        }
+
+        return $stale;
+    }
+
+    /** @param  list<int>  $ids */
+    private function deleteAssets(string $repo, string $token, array $ids): void
+    {
+        foreach ($ids as $id) {
+            $this->check($this->http($token)->delete("repos/$repo/releases/assets/$id"));
+        }
     }
 
     private function http(string $token): PendingRequest

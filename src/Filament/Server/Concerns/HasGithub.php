@@ -141,8 +141,8 @@ trait HasGithub
     }
 
     /**
-     * The pack the push sends: own jars without a saved link are hosted in the repo itself (jars/<file>), and their
-     * .pw.toml points at the raw GitHub copy. Server-only and disabled jars stay out; jars over the size cap are reported.
+     * The pack the push sends: own jars without a saved link are hosted as files on a release in the repo, and their
+     * .pw.toml points there. Server-only and disabled jars stay out; jars missing from the cache are reported.
      *
      * @return array{pack: array{files: array<string, string>, count: int, skipped: list<string>, own: list<string>}, jars: array<string, string>, published: list<string>}
      */
@@ -150,22 +150,18 @@ trait HasGithub
     {
         $mods = Mod::query()->where('server_id', $row->server_id)->get();
         $cache = app(JarCache::class);
-        $max = 100 * 1024 * 1024; // GitHub refuses files over 100 MB
-        $base = 'https://raw.githubusercontent.com/'.$row->github_repo.'/'.($row->github_branch ?: 'main').'/';
-        $urls = $paths = [];
+        $urls = $assets = [];
         foreach ($mods as $m) {
-            if ($row->github_repo && $m->src === 'local' && ! $m->file_url && preg_match('/^[A-Za-z0-9._+-]+\.jar$/i', (string) $m->filename) === 1 && $cache->has((string) $m->sha1)
-                && (int) @filesize($cache->path((string) $m->sha1)) <= $max) {
-                $path = GitHubPusher::JAR_DIR.$m->filename;
-                $urls[$m->key] = $base.implode('/', array_map('rawurlencode', explode('/', $path)));
-                $paths[$m->key] = $path;
+            if ($row->github_repo && $m->src === 'local' && ! $m->file_url && preg_match('/\.jar$/i', (string) $m->filename) === 1 && $cache->has((string) $m->sha1)) {
+                $assets[$m->key] = GitHubPusher::jarAsset((string) $m->sha1, (string) $m->filename);
+                $urls[$m->key] = GitHubPusher::jarUrl((string) $row->github_repo, (string) ($row->github_branch ?: 'main'), $assets[$m->key]);
             }
         }
         $pack = app(PackwizExporter::class)->build($row, (string) $this->server()->name, $mods, clientOnly: true, jarUrls: $urls);
         $jars = $published = [];
         foreach ($pack['own'] as $key) {
             $m = $mods->firstWhere('key', $key);
-            $jars[$paths[$key]] = $cache->path((string) $m->sha1);
+            $jars[$assets[$key]] = $cache->path((string) $m->sha1);
             $published[] = (string) $m->filename;
         }
 
