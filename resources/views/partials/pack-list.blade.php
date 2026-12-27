@@ -14,13 +14,15 @@
         @foreach ($rows as $r)
             <li class="mb-mod {{ $r['out'] ? 'mb-off' : '' }}" data-name="{{ mb_strtolower($r['name']) }}" data-changed="{{ $r['change'] !== '' ? 1 : 0 }}" data-out="{{ $r['out'] ? 1 : 0 }}"
                 x-show="$el.dataset.name.includes(q.toLowerCase()) && (f === 'all' || (f === 'out' ? $el.dataset.out === '1' : $el.dataset.changed === '1'))">
-                <span class="mb-ico" aria-hidden="true">
+                @php $tag = $r['url'] ? 'a' : 'span'; @endphp
+                {{-- the name is the link keyboards and screen readers get; the icon is the same link for the mouse --}}
+                <{{ $tag }} class="mb-ico {{ $r['url'] ? 'mb-hit-link' : '' }}" aria-hidden="true" @if ($r['url']) href="{{ $r['url'] }}" target="_blank" rel="noopener noreferrer" tabindex="-1" @endif>
                     @if ($r['icon'])
                         <img src="{{ $r['icon'] }}" alt="" loading="lazy" referrerpolicy="no-referrer">
                     @else
                         {{ \Kindaw\Modboard\Filament\Support\Board::initials($r['name']) }}
                     @endif
-                </span>
+                </{{ $tag }}>
                 <span class="mb-grow">
                     @if ($r['url'])
                         <a class="mb-title mb-hit-link" style="display:block" href="{{ $r['url'] }}" target="_blank" rel="noopener noreferrer">{{ $r['name'] }}</a>
