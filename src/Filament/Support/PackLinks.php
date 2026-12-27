@@ -65,43 +65,62 @@ class PackLinks
 
     public const BOOTSTRAP_URL = 'https://github.com/packwiz/packwiz-installer-bootstrap/releases/latest/download/packwiz-installer-bootstrap.jar';
 
-    /** The download-if-missing + run line. $java is the java to run; $args go between the jar and the pack URL. */
-    private static function win(string $java, string $args, string $url): string
+    /**
+     * $clean, after a sync that succeeded: move every mods/*.jar that packwiz-installer did not list in packwiz.json
+     * to mods-removed/ (moved, not deleted, so a player can get a jar back). Nothing moves if the list has no mod.
+     */
+    private const CLEAN_WIN = 'if($LASTEXITCODE -eq 0){'
+        .'$keep=@((Get-Content -Raw -Encoding UTF8 packwiz.json | ConvertFrom-Json).cachedFiles.PSObject.Properties.Value.cachedLocation); '
+        .'if($keep -like \'mods/*\'){New-Item -ItemType Directory -Force mods-removed | Out-Null; '
+        .'Get-ChildItem mods -File | Where-Object {$_.Extension -eq \'.jar\' -and $keep -notcontains (\'mods/\'+$_.Name)} | Move-Item -Destination mods-removed -Force}}; '
+        .'exit $LASTEXITCODE';
+
+    // Only plain file names are moved: packwiz.json escapes some characters and sh would split on spaces.
+    private const CLEAN_UNIX = ' && if grep -q mods/ packwiz.json; then mkdir -p mods-removed; for f in mods/*.jar; do n=${f#mods/}; '
+        .'case $n in *[!A-Za-z0-9._+-]*) ;; *) test ! -f $f || grep -qF mods/$n packwiz.json || mv -f $f mods-removed/ ;; esac; done; fi';
+
+    /**
+     * The download-if-missing + run line. $java is the java to run; $args go between the jar and the pack URL.
+     * Out-Host makes PowerShell wait: Prism's INST_JAVA is javaw.exe, which would otherwise run in the background
+     * while the game starts.
+     */
+    private static function win(string $java, string $args, string $url, bool $clean): string
     {
         $jar = self::BOOTSTRAP;
 
-        return 'powershell -NoProfile -Command "if(!(Test-Path '.$jar.')){iwr -UseBasicParsing -OutFile '.$jar.' '.self::BOOTSTRAP_URL.'}; & '.$java.' -jar '.$jar.' '.$args.self::arg($url).'"';
+        return 'powershell -NoProfile -Command "if(!(Test-Path '.$jar.')){iwr -UseBasicParsing -OutFile '.$jar.' '.self::BOOTSTRAP_URL.'}; & '.$java.' -jar '.$jar.' '.$args.self::arg($url)
+            .' | Out-Host; '.($clean ? self::CLEAN_WIN : 'exit $LASTEXITCODE').'"';
     }
 
-    private static function unix(string $java, string $args, string $url): string
+    private static function unix(string $java, string $args, string $url, bool $clean): string
     {
         $jar = self::BOOTSTRAP;
 
-        return 'sh -c "test -f '.$jar.' || curl -fsSL -o '.$jar.' '.self::BOOTSTRAP_URL.'; '.$java.' -jar '.$jar.' '.$args.self::arg($url).'"';
+        return 'sh -c "test -f '.$jar.' || curl -fsSL -o '.$jar.' '.self::BOOTSTRAP_URL.'; '.$java.' -jar '.$jar.' '.$args.self::arg($url).($clean ? self::CLEAN_UNIX : '').'"';
     }
 
     /**
      * Pre-launch commands run without a shell, so each OS gets its own shell call. They download the bootstrap jar
      * into the instance folder when it is missing, then sync. Prism sets INST_JAVA; ATLauncher does not, it uses plain java.
-     * Only single quotes inside the Windows script, so double-quote splitting keeps it as one argument.
+     * Only single quotes inside the scripts, so double-quote splitting keeps each as one argument.
      */
-    public static function prismCommand(string $url): string
+    public static function prismCommand(string $url, bool $clean = false): string
     {
-        return self::win('$env:INST_JAVA', '', $url);
+        return self::win('$env:INST_JAVA', '', $url, $clean);
     }
 
-    public static function prismCommandUnix(string $url): string
+    public static function prismCommandUnix(string $url, bool $clean = false): string
     {
-        return self::unix('$INST_JAVA', '', $url);
+        return self::unix('$INST_JAVA', '', $url, $clean);
     }
 
-    public static function atLauncherCommand(string $url): string
+    public static function atLauncherCommand(string $url, bool $clean = false): string
     {
-        return self::win('java', '-g -s client ', $url);
+        return self::win('java', '-g -s client ', $url, $clean);
     }
 
-    public static function atLauncherCommandUnix(string $url): string
+    public static function atLauncherCommandUnix(string $url, bool $clean = false): string
     {
-        return self::unix('java', '-g -s client ', $url);
+        return self::unix('java', '-g -s client ', $url, $clean);
     }
 }

@@ -2,15 +2,16 @@
 @php
     $link = $tab === 'link';
     $url = $link ? $packUrl : $ghPackUrl;
-    $commands = [
-        'prism-win' => $link ? $prism : $ghPrism,
-        'prism-nix' => $link ? $prismUnix : $ghPrismUnix,
-        'atl-win' => $link ? $atl : $ghAtl,
-        'atl-nix' => $link ? $atlUnix : $ghAtlUnix,
-    ];
+    // every combination is rendered; the browser shows the picked one
+    $commands = [];
+    foreach (['prism-win' => 'prismCommand', 'prism-nix' => 'prismCommandUnix', 'atl-win' => 'atLauncherCommand', 'atl-nix' => 'atLauncherCommandUnix'] as $id => $method) {
+        foreach (['keep' => false, 'clean' => true] as $mode => $clean) {
+            $commands["$id-$mode"] = $url ? \Kindaw\Modboard\Filament\Support\PackLinks::$method($url, $clean) : '';
+        }
+    }
     $copyData = \Kindaw\Modboard\Filament\Support\Clipboard::copyData();
 @endphp
-<section class="mb-card mb-stack" x-data="{ launcher: 'prism', os: 'win' }">
+<section class="mb-card mb-stack" x-data="{ launcher: 'prism', os: 'win', clean: false }">
     <h2>{{ __('modboard::ui.sync.setup') }}</h2>
     @if (! $url)
         <p class="mb-muted">{{ __('modboard::ui.sync.need_repo') }}</p>
@@ -29,12 +30,16 @@
                 <button type="button" x-on:click="os = 'nix'" x-bind:aria-pressed="os === 'nix'">{{ __('modboard::ui.players.prism_unix') }}</button>
             </div>
         </div>
+        <label class="mb-check">
+            <input type="checkbox" x-model="clean">
+            <span>{{ __('modboard::ui.sync.clean') }}<span class="mb-sub" style="display:block">{{ __('modboard::ui.sync.clean_help') }}</span></span>
+        </label>
         <p class="mb-muted" x-show="launcher === 'prism'">{{ __('modboard::ui.sync.paste_prism') }}</p>
         <p class="mb-muted" x-show="launcher === 'atl'" x-cloak>{{ __('modboard::ui.sync.paste_atl') }}</p>
 
         @foreach ($commands as $id => $command)
-            @php [$l, $o] = explode('-', $id); @endphp
-            <div class="mb-stack" x-show="launcher === '{{ $l }}' && os === '{{ $o }}'" @if ($id !== 'prism-win') x-cloak @endif>
+            @php [$l, $o, $mode] = explode('-', $id); @endphp
+            <div class="mb-stack" x-show="launcher === '{{ $l }}' && os === '{{ $o }}' && {{ $mode === 'clean' ? 'clean' : '! clean' }}" @if ($id !== 'prism-win-keep') x-cloak @endif>
                 <div class="mb-stack" x-data="{{ $copyData }}">
                     <pre class="mb-pre" tabindex="0" x-ref="src">{{ $command }}</pre>
                     <x-filament::button icon="tabler-copy" x-on:click="copyText($refs.src)">

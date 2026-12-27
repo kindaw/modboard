@@ -3,6 +3,7 @@
 namespace Kindaw\Modboard\Http\Controllers;
 
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
 use Kindaw\Modboard\Models\Mod;
 use Kindaw\Modboard\Models\ServerSettings;
 use Kindaw\Modboard\Services\JarCache;
@@ -33,12 +34,26 @@ class PackController
     {
         [$row, $mods] = $this->pack($token);
         $keys = $this->build($row, $mods, $exporter)['mods'];
+        // Each download holds a PHP worker until the player has it all; a panel has few, so only two at a time.
+        foreach ([1, 2] as $slot) {
+            $lock = Cache::lock("modboard:zip:$slot", 1800);
+            if ($lock->get()) {
+                break;
+            }
+            $lock = null;
+        }
+        abort_if($lock === null, 429, 'Other downloads are running. Try again in a few minutes.', ['Retry-After' => '120']);
+        register_shutdown_function(static fn () => $lock->release());
 
-        return response()->streamDownload(function () use ($mods, $keys, $cache) {
+        return response()->streamDownload(function () use ($mods, $keys, $cache, $lock) {
+            ignore_user_abort(true); // checked below, so the slot is freed when the player gives up
             set_time_limit(0); // the first download of a big list takes minutes
             $zip = new ZipStream;
             $taken = $missing = [];
             foreach ($mods as $m) {
+                if (connection_aborted()) {
+                    break;
+                }
                 if (! isset($keys[$m->key])) {
                     continue;
                 }
@@ -70,6 +85,7 @@ class PackController
                 $zip->addString('MISSING.txt', "These mods could not be added. Ask the server owner for them:\n".implode("\n", $missing)."\n");
             }
             $zip->finish();
+            $lock->release();
         }, 'modboard-mods.zip', ['Content-Type' => 'application/zip', 'X-Accel-Buffering' => 'no'] + self::HEADERS);
     }
 

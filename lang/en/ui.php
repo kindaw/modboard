@@ -473,6 +473,8 @@ return [
         'system' => 'System',
         'paste_prism' => '2. In Prism: Edit instance, Settings, Custom commands, Pre-launch command. Paste:',
         'paste_atl' => '2. In ATLauncher: instance Settings, Java/Minecraft, Launch hooks, Pre-launch command. Paste:',
+        'clean' => 'Remove mods that are not in the list',
+        'clean_help' => 'After each sync, other jars in the player\'s mods folder move to mods-removed, including ones they added themselves. On Linux and macOS, jars with spaces or symbols in the name stay.',
         'copy_command' => 'Copy command',
         'copy_message' => 'Copy as message',
         'message' => 'Mod setup for :server. Add this as your pre-launch command:',
