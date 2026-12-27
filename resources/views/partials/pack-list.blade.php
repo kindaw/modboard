@@ -14,7 +14,13 @@
         @foreach ($rows as $r)
             <li class="mb-mod {{ $r['out'] ? 'mb-off' : '' }}" data-name="{{ mb_strtolower($r['name']) }}" data-changed="{{ $r['change'] !== '' ? 1 : 0 }}" data-out="{{ $r['out'] ? 1 : 0 }}"
                 x-show="$el.dataset.name.includes(q.toLowerCase()) && (f === 'all' || (f === 'out' ? $el.dataset.out === '1' : $el.dataset.changed === '1'))">
-                <span class="mb-ico" aria-hidden="true">{{ mb_strtoupper(mb_substr($r['name'], 0, 2)) }}</span>
+                <span class="mb-ico" aria-hidden="true">
+                    @if ($r['icon'])
+                        <img src="{{ $r['icon'] }}" alt="" loading="lazy" referrerpolicy="no-referrer">
+                    @else
+                        {{ \Kindaw\Modboard\Filament\Support\Board::initials($r['name']) }}
+                    @endif
+                </span>
                 <span class="mb-grow">
                     <span class="mb-title" style="display:block">{{ $r['name'] }}</span>
                     <span class="mb-sub">{{ $r['note'] }}</span>

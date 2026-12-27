@@ -10,6 +10,7 @@ use Illuminate\Contracts\Support\Htmlable;
 use Kindaw\Modboard\Filament\Server\Concerns\ChecksAccess;
 use Kindaw\Modboard\Filament\Server\Concerns\HasGithub;
 use Kindaw\Modboard\Filament\Server\Concerns\HasPackLink;
+use Kindaw\Modboard\Filament\Support\Board;
 use Kindaw\Modboard\Filament\Support\ServerQualifier;
 use Kindaw\Modboard\Models\Mod;
 use Kindaw\Modboard\Services\PackwizExporter;
@@ -83,7 +84,7 @@ class Modsync extends Page
      *
      * @param  array<string, string>  $inPack  key => hash
      * @param  ?array<string, array{0: string, 1: string}>  $baseline
-     * @return list<array{name: string, note: string, side: string, change: string, out: bool}>
+     * @return list<array{name: string, icon: ?string, note: string, side: string, change: string, out: bool}>
      */
     private function packRows(array $inPack, ?array $baseline, string $tab): array
     {
@@ -108,11 +109,11 @@ class Modsync extends Page
                 $m->src === 'local' => __('modboard::ui.sync.note_own'),
                 default => ($m->src === 'mr' ? 'Modrinth' : 'CurseForge').' · '.$m->version,
             };
-            $rows[] = ['name' => $m->title, 'note' => (string) $note, 'side' => $side, 'change' => $change, 'out' => $out];
+            $rows[] = ['name' => $m->title, 'icon' => Board::safeIcon($m->icon), 'note' => (string) $note, 'side' => $side, 'change' => $change, 'out' => $out];
         }
         // Mods deleted from the list since the last push.
         foreach (array_diff_key($baseline ?? [], $mods->keyBy('key')->all()) as [$title]) {
-            $rows[] = ['name' => $title, 'note' => (string) __('modboard::ui.sync.note_gone'), 'side' => '', 'change' => 'removed', 'out' => true];
+            $rows[] = ['name' => $title, 'icon' => null, 'note' => (string) __('modboard::ui.sync.note_gone'), 'side' => '', 'change' => 'removed', 'out' => true];
         }
 
         return $rows;
