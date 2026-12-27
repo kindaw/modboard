@@ -75,6 +75,9 @@ class PackLinks
         .'Get-ChildItem mods -File | Where-Object {$_.Extension -eq \'.jar\' -and $keep -notcontains (\'mods/\'+$_.Name)} | Move-Item -Destination mods-removed -Force}}; '
         .'exit $LASTEXITCODE';
 
+    // No exit code means java never ran: without this the launcher reads it as success and starts the game unsynced.
+    private const EXIT_WIN = 'if($null -eq $LASTEXITCODE){exit 1}; ';
+
     // Only plain file names are moved: packwiz.json escapes some characters and sh would split on spaces.
     private const CLEAN_UNIX = ' && if grep -q mods/ packwiz.json; then mkdir -p mods-removed; for f in mods/*.jar; do n=${f#mods/}; '
         .'case $n in *[!A-Za-z0-9._+-]*) ;; *) test ! -f $f || grep -qF mods/$n packwiz.json || mv -f $f mods-removed/ ;; esac; done; fi';
@@ -89,7 +92,7 @@ class PackLinks
         $jar = self::BOOTSTRAP;
 
         return 'powershell -NoProfile -Command "if(!(Test-Path '.$jar.')){iwr -UseBasicParsing -OutFile '.$jar.' '.self::BOOTSTRAP_URL.'}; & '.$java.' -jar '.$jar.' '.$args.self::arg($url)
-            .' | Out-Host; '.($clean ? self::CLEAN_WIN : 'exit $LASTEXITCODE').'"';
+            .' | Out-Host; '.self::EXIT_WIN.($clean ? self::CLEAN_WIN : 'exit $LASTEXITCODE').'"';
     }
 
     private static function unix(string $java, string $args, string $url, bool $clean): string
@@ -101,12 +104,13 @@ class PackLinks
 
     /**
      * Pre-launch commands run without a shell, so each OS gets its own shell call. They download the bootstrap jar
-     * into the instance folder when it is missing, then sync. Prism sets INST_JAVA; ATLauncher does not, it uses plain java.
+     * into the instance folder when it is missing, then sync. Prism sets INST_JAVA; ATLauncher does not, it uses plain java,
+     * and the Windows Prism command falls back to it so pasting it into ATLauncher still works.
      * Only single quotes inside the scripts, so double-quote splitting keeps each as one argument.
      */
     public static function prismCommand(string $url, bool $clean = false): string
     {
-        return self::win('$env:INST_JAVA', '', $url, $clean);
+        return self::win('$(if($env:INST_JAVA){$env:INST_JAVA}else{\'java\'})', '', $url, $clean);
     }
 
     public static function prismCommandUnix(string $url, bool $clean = false): string
