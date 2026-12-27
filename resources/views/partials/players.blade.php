@@ -31,7 +31,7 @@
             </div>
         </div>
         <label class="mb-check">
-            <input type="checkbox" x-model="clean">
+            <input type="checkbox" role="switch" class="mb-switch" x-model="clean">
             <span>{{ __('modboard::ui.sync.clean') }}<span class="mb-sub" style="display:block">{{ __('modboard::ui.sync.clean_help') }}</span></span>
         </label>
         <p class="mb-muted" x-show="launcher === 'prism'">{{ __('modboard::ui.sync.paste_prism') }}</p>

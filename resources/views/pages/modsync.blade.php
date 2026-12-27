@@ -21,6 +21,13 @@
             .mb .mb-mod{transition:box-shadow .15s ease,transform .15s ease}
             .mb .mb-mod:hover{transform:translateX(3px);box-shadow:inset 0 0 0 1px var(--mb-primary)}
         }
+        /* still a checkbox underneath, so it keeps keyboard and screen reader support */
+        .mb .mb-check input.mb-switch{appearance:none;flex:none;width:40px;height:22px;margin:0;border:0;border-radius:999px;cursor:pointer;background:var(--mb-line) none;box-shadow:inset 0 0 0 1px var(--mb-line);position:relative}
+        .mb .mb-switch::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+        .mb .mb-check input.mb-switch:checked{background:var(--mb-primary) none}
+        .mb .mb-switch:checked::after{transform:translateX(18px)}
+        .mb .mb-switch:focus-visible{outline:2px solid var(--mb-primary);outline-offset:2px}
+        @media (prefers-reduced-motion:no-preference){.mb .mb-check input.mb-switch{transition:background-color .2s ease}.mb .mb-switch::after{transition:transform .22s cubic-bezier(.3,1.5,.5,1)}}
         .mb .mb-track-fill.mb-fill{width:100%}
         @media (prefers-reduced-motion:no-preference){.mb .mb-track-fill.mb-fill{animation:mb-fill 1.1s ease-out}}
         @keyframes mb-fill{from{width:0}}
