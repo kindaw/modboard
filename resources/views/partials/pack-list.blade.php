@@ -22,7 +22,11 @@
                     @endif
                 </span>
                 <span class="mb-grow">
-                    <span class="mb-title" style="display:block">{{ $r['name'] }}</span>
+                    @if ($r['url'])
+                        <a class="mb-title mb-hit-link" style="display:block" href="{{ $r['url'] }}" target="_blank" rel="noopener noreferrer">{{ $r['name'] }}</a>
+                    @else
+                        <span class="mb-title" style="display:block">{{ $r['name'] }}</span>
+                    @endif
                     <span class="mb-sub">{{ $r['note'] }}</span>
                 </span>
                 @if ($r['change'] !== '')
