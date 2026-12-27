@@ -95,6 +95,7 @@ trait HasGithub
             return;
         }
         ['pack' => $pack, 'jars' => $jars] = $this->githubPack($row);
+        ignore_user_abort(true); // a closed tab must not stop the push between the jar uploads and the commit
         // Wrapped in an array so null (attempt() failed, already shown) differs from "nothing changed".
         $res = $this->ghAttempt(fn () => ['sha' => app(GitHubPusher::class)->push(
             (string) $row->github_repo,

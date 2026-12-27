@@ -104,7 +104,7 @@ class Modsync extends Page
             $note = match (true) {
                 $m->disabled => __('modboard::ui.sync.note_off'),
                 $side === 'server' => __('modboard::ui.sync.note_server'),
-                $out => __('modboard::ui.sync.note_own_'.$tab),
+                $out => __('modboard::ui.sync.note_own_'.($tab === 'github' && ! $this->row()->github_repo ? 'norepo' : $tab)),
                 $m->src === 'local' => __('modboard::ui.sync.note_own'),
                 default => ($m->src === 'mr' ? 'Modrinth' : 'CurseForge').' · '.$m->version,
             };
@@ -129,7 +129,9 @@ class Modsync extends Page
             $this->tab = 'link';
             $data['tab'] = 'link';
             $data += $this->playersData();
-            $data['packMods'] = app(PackwizExporter::class)->build($this->row(), (string) $this->server()->name,
+            $list = $this->row()->replicate();
+            $list->loader = null; // only the mod list is needed: skip the loader version lookup (network)
+            $data['packMods'] = app(PackwizExporter::class)->build($list, (string) $this->server()->name,
                 Mod::query()->where('server_id', $this->server()->id)->get(), clientOnly: true)['mods'];
             $data['baseline'] = null;
         }

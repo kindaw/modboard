@@ -14,7 +14,7 @@
     @if ($ghJars)
         <p class="mb-sub">{{ __('modboard::ui.sync.uploads', ['count' => count($ghJars), 'size' => number_format($ghJarSize / 1048576, 1)]) }}</p>
     @endif
-    @if ($ghSkipped)
+    @if ($ghSkipped && $ghRepoName !== '')
         <p class="mb-sub">{{ __('modboard::ui.github.skipped', ['list' => implode(', ', $ghSkipped)]) }}</p>
     @endif
 
