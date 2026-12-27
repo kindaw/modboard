@@ -465,6 +465,7 @@ return [
         'uploads' => 'Your own jars are shared as release files: :count (:size MB in total).',
         'public_warning' => 'Anyone who can see the repo can download :list. Only publish jars you made or may share.',
         'upload_push' => 'Upload and push',
+        'done' => 'Pushed as commit :sha. Players get the changes on their next launch.',
         'keep_open' => 'Keep this page open.',
         'setup' => 'Send players the setup',
         'pick' => '1. Pick their launcher and system',

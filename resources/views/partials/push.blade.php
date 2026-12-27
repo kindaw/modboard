@@ -19,6 +19,13 @@
     @endif
 
     <div class="mb-stack" wire:loading.remove wire:target="pushGithub">
+        @if ($ghDone !== '')
+            <div class="mb-row" style="flex-wrap:nowrap">
+                <div class="mb-track"><div class="mb-track-fill mb-ok mb-fill"></div></div>
+                <span class="mb-pct">100%</span>
+            </div>
+            <div class="mb-okbox" role="status">{{ $ghDone }}</div>
+        @endif
         @if ($ghJars)
             <x-filament::button icon="tabler-brand-github" x-show="! confirm" x-on:click="confirm = true" :disabled="! $ghHasToken">{{ __('modboard::ui.github.push') }}</x-filament::button>
             <div class="mb-stack" x-show="confirm" x-cloak>

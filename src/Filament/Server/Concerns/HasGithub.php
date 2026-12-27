@@ -22,6 +22,9 @@ trait HasGithub
     /** Only what the user typed; cleared after saving and never filled back from the database. */
     public string $ghToken = '';
 
+    /** Result of the push just made (the full bar and message stay on the page), empty otherwise. */
+    public string $ghDone = '';
+
     public function mountGithub(): void
     {
         if (! $this->userCan('mods.sync')) { // mods.view opens the page but must not see the repo
@@ -88,6 +91,7 @@ trait HasGithub
     public function pushGithub(): void
     {
         $this->allow('mods.sync');
+        $this->ghDone = '';
         $row = $this->row();
         if (! $row->github_repo || ! $row->github_token) {
             $this->notify(__('modboard::ui.github.err_unset'), 'danger');
@@ -116,13 +120,15 @@ trait HasGithub
         $row->github_manifest = collect($pack['mods'])->map(fn ($hash, $key) => [(string) ($titles[$key] ?? $key), $hash])->all();
         if ($sha === null) {
             $row->save();
-            $this->notify(__('modboard::ui.github.unchanged'), 'warning');
+            $this->ghDone = (string) __('modboard::ui.github.unchanged');
+            $this->notify($this->ghDone, 'warning');
 
             return;
         }
         $row->github_pushed_at = now();
         $row->github_pushed_sha = $sha;
         $row->save();
+        $this->ghDone = (string) __('modboard::ui.sync.done', ['sha' => substr($sha, 0, 7)]);
         $this->notify(__('modboard::ui.github.pushed', ['count' => $pack['count']]));
     }
 

@@ -21,6 +21,9 @@
             .mb .mb-mod{transition:box-shadow .15s ease,transform .15s ease}
             .mb .mb-mod:hover{transform:translateX(3px);box-shadow:inset 0 0 0 1px var(--mb-primary)}
         }
+        .mb .mb-track-fill.mb-fill{width:100%}
+        @media (prefers-reduced-motion:no-preference){.mb .mb-track-fill.mb-fill{animation:mb-fill 1.1s ease-out}}
+        @keyframes mb-fill{from{width:0}}
         .mb-cols.mb-busy{opacity:.45;pointer-events:none}
         @keyframes mb-in{from{opacity:0;transform:translateY(8px)}}
     </style>
